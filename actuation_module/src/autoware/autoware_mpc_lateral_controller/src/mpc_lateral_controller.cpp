@@ -241,7 +241,7 @@ trajectory_follower::LateralOutput MpcLateralController::run(
   TrajectoryMsg predicted_traj;
 
   const bool is_under_control = input_data.current_operation_mode.is_autoware_control_enabled &&
-                                input_data.current_operation_mode.mode == OPERATION_MODE_STATE_AUTONOMOUS;
+                                input_data.current_operation_mode.mode == OperationModeStateMsg::AUTONOMOUS;
 
   if (!m_is_ctrl_cmd_prev_initialized || !is_under_control) {
     m_ctrl_cmd_prev = getInitialControlCommand();
