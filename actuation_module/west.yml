@@ -29,7 +29,19 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-11-30: c9cf98690d, past a73e626748 (135 commits): nros12
+    # ON main, 2026-12-02: 7b81934ce6, past c9cf98690d (47 commits): nros12
+    # re-cut 9. Over re-cut 8 (b489f2b76b) it adds only a test fix (issue
+    # 3074) and docs. Re-cut 8 had added issue 2978 (XRCE refuses a sample
+    # above 65,531 bytes) and test fixes to re-cut 7 (af4e2d1169): issues
+    # 3049/3050/3051 (an out-of-tree Zephyr board builds Rust, materialises,
+    # and states its modules), 3058 (a walked image's C/C++ compiles bypass
+    # the compiler cache), `nros bench add`, the flash runner and `nros
+    # test` fixes, phase-577 W7 (the Zephyr boards ship their pair as
+    # build-only west rows), the B58 revert, plus docs. The s32z270 west
+    # fragment is unchanged. Stacks on the FVP re-sync check's boot-window
+    # exemption (nros12 B57). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-30: c9cf98690d, past a73e626748 (135 commits): nros12
     # re-cut 6, replacing re-cut 5 (ef0adcd9d2, which failed nano-ros tier
     # 2). Reverts the issue 2845 fix (issue reopened), issue 3017 (the
     # threadx-linux tick), 3034 (a FreeRTOS TU on another kernel layout
@@ -365,7 +377,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: c9cf98690dbdc36306dd5e865409a1b8db9296a0
+      revision: 7b81934ce678fc737245a8fce3696c5e6266c5b1
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
