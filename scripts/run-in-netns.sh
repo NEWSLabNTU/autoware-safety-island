@@ -45,7 +45,7 @@
 #   scripts/run-in-netns.sh --vcan --root -- \
 #     actuation_module/test/run-vcan-roundtrip.sh build/freertos-posix-can/can_vcan_sender
 #   scripts/run-in-netns.sh --vcan --tap -- \
-#     actuation_module/test/run-fvp-tap-tunnel.sh build/zephyr-fvp-tap-can
+#     actuation_module/test/run-fvp-tap-tunnel.sh
 
 set -euo pipefail
 

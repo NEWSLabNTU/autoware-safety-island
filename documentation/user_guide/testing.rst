@@ -154,19 +154,24 @@ or by hand:
 
 .. code-block:: console
 
-  $ ./build.sh --platform zephyr-fvp --network tap --can-output-test \
-      -d build/zephyr-fvp-tap-can
+  $ (cd actuation_module && nros build can_output_test_bringup:fvp-aemv8r-smp-tap)
   $ scripts/run-in-netns.sh --vcan --tap -- \
-      actuation_module/test/run-fvp-tap-tunnel.sh build/zephyr-fvp-tap-can
+      actuation_module/test/run-fvp-tap-tunnel.sh
 
-On the tap network ``--can-output-test`` builds the test program with
-``CAN_ONLY`` over the UDP tunnel. ``--tap`` makes ``tap0`` (owned by the
-calling user, ``192.168.10.1/24``, up) in the container; the model opens it
-as that user, its frames reach the gateway on ``192.168.10.1:5555`` and land
-on the container's ``vcan0``, where the decoder must accept a command and the
-console must say ``CAN output tests passed``. The model starts from the
-build dir's recorded command (``build.sh --run``), so the container needs
-neither west nor cmake; ``ARMFVP_BIN_PATH``'s install is mounted read-only.
+The program is the image ``can_output_test_bringup:fvp-aemv8r-smp-tap``
+(``actuation_module/src/test_bringup/can_output_test/system.toml``): the
+controller's tap network (``net-fvp-tap.toml``, ``prj-fvp-tap.conf``) plus
+``CAN_ONLY`` over the UDP tunnel (``output_can_only.conf``,
+``can_udp_tunnel.conf``), and ``run.nic = { tap = "tap0" }`` for the model.
+``build.sh --network tap --can-output-test`` refuses and names it. ``--tap``
+makes ``tap0`` (owned by the calling user, ``192.168.10.1/24``, up) in the
+namespace; the script boots the image with ``nros run ... --expect "CAN
+output tests passed"``, its frames reach the gateway on
+``192.168.10.1:5555`` and land on the namespace's ``vcan0``, where the
+decoder must accept a command. ``nros run`` needs the build's environment
+(the CLI, west, ``ARMFVP_BIN_PATH``, the message prefixes) inside the
+namespace, which the CI job container has (``ASI_NETNS_DIRECT=1``); the
+plain ``run-in-netns.sh`` container does not.
 The namespace is also the safe choice on a host whose LAN is already
 ``192.168.10.0/24``. Outside a namespace the script still uses a ``tap0``
 already configured on the host, or ``unshare -rn``. CI runs it in the Zephyr

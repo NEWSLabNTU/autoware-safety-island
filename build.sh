@@ -468,12 +468,7 @@ function build_zephyr_test() {
     confs+=("${app}/net-fvp.conf")
   fi
   local overlays=()
-  if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${NETWORK_PROFILE}" = "tap" ]; then
-    # On the tap network the CAN frames leave over the FVP UDP tunnel to the
-    # host gateway (actuation_module/test/run-fvp-tap-tunnel.sh), not the
-    # CAN loopback device.
-    confs+=("${app}/output_can_only.conf" "${app}/can_udp_tunnel.conf")
-  elif [ "${BUILD_TEST_FLAG}" = "4" ]; then
+  if [ "${BUILD_TEST_FLAG}" = "4" ]; then
     confs+=("${app}/can_loopback.conf")
     overlays+=("${app}/can_loopback.overlay")
   fi
@@ -545,6 +540,10 @@ function build_zephyr_actuation_module() {
   fi
   if [ "${BUILD_TEST_FLAG}" = "1" ]; then
     echo -e "${RED}the unit test is an image: nros run unit_test_bringup:fvp-aemv8r-smp --expect '=== All Tests Passed ===' (actuation_module/src/test_bringup/unit_test).${NC}" 1>&2
+    exit 1
+  fi
+  if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${NETWORK_PROFILE}" = "tap" ]; then
+    echo -e "${RED}the tap network's CAN output test is an image: nros run can_output_test_bringup:fvp-aemv8r-smp-tap --expect 'CAN output tests passed' (actuation_module/src/test_bringup/can_output_test; actuation_module/test/run-fvp-tap-tunnel.sh runs it with the gateway).${NC}" 1>&2
     exit 1
   fi
   zephyr_env

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Zephyr FVP TAP UDP tunnel: the CAN output test program on the tap network,
 # its frames tunnelled over UDP to the host gateway and onto vcan0
-# (actuation_module/test/run-fvp-tap-tunnel.sh).
+# (actuation_module/test/run-fvp-tap-tunnel.sh). The program is the image
+# can_output_test_bringup:fvp-aemv8r-smp-tap, built here with `nros build` and
+# booted by the test with `nros run`, as the validation step's images are
+# (run-zephyr-fvp-ci.sh).
 #
 # The build runs here; the test runs in a network namespace of its own with
 # tap0 and vcan0 made inside it (scripts/run-in-netns.sh): a docker container
@@ -12,12 +15,17 @@
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-BUILD_ROOT="${ROOT_DIR}/build/zephyr-fvp-tap-can"
+CAN_TAP_IMAGE="can_output_test_bringup:fvp-aemv8r-smp-tap"
 
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
-# build.sh generates the message bindings from AMENT_PREFIX_PATH, as the
-# validation step does (run-zephyr-fvp-ci.sh).
+# The environment run-zephyr-fvp-ci.sh sets around a Zephyr configure, for
+# the same reasons (see there): idlc's libraries, the message prefixes, no
+# CMAKE_PREFIX_PATH, nano-ros's checkout. `nros run` re-enters the build, so
+# the test inherits it.
+add_ros_lib_paths
 source_ament_env
+export CMAKE_PREFIX_PATH=""
+export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
 ensure_zephyr_workspace()
 {
@@ -40,17 +48,21 @@ ensure_zephyr_workspace
 # (idempotent): a Rust image refuses to configure without it.
 bash "${ROOT_DIR}/modules/nros/scripts/zephyr/patches/3.7.sh" "${ROOT_DIR}"
 ensure_fvp_available
+# The CLI the validation step selected (the pin's, or the prebuilt release);
+# the test reads it from NROS_CLI.
+nros_cli_select
+export NROS_CLI
 
-echo "Zephyr FVP TAP UDP tunnel build"
-"${ROOT_DIR}/build.sh" --platform zephyr-fvp --network tap --can-output-test \
-  -d "${BUILD_ROOT}"
+echo "Zephyr FVP TAP UDP tunnel build (nros build ${CAN_TAP_IMAGE})"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build "${CAN_TAP_IMAGE}" )
 
-echo "Zephyr FVP TAP UDP tunnel run (tap0 + vcan0 in a network namespace of their own)"
+echo "Zephyr FVP TAP UDP tunnel run (nros run ${CAN_TAP_IMAGE}; tap0 + vcan0 in a network namespace of their own)"
 # The model console and the gateway log go beside the FVP lane's logs (the
 # zephyr-fvp-logs artifact).
 export FVP_TAP_LOG_DIR="${FVP_TAP_LOG_DIR:-${ROOT_DIR}/build/zephyr-fvp/logs}"
-"${ROOT_DIR}/scripts/run-in-netns.sh" --vcan --tap -- \
-  "${ROOT_DIR}/actuation_module/test/run-fvp-tap-tunnel.sh" "${BUILD_ROOT}"
+FVP_TAP_CAN_IMAGE="${CAN_TAP_IMAGE}" "${ROOT_DIR}/scripts/run-in-netns.sh" --vcan --tap \
+  --env NROS_CLI --env FVP_TAP_CAN_IMAGE -- \
+  "${ROOT_DIR}/actuation_module/test/run-fvp-tap-tunnel.sh"
 echo "FVP TAP tunnel OK"
 
 # nano-ros 0758 part 2 (phase-15 P5): the fvp-tap controller image re-syncs

@@ -366,8 +366,8 @@ static void test_zephyr_can_udp_tunnel_send()
   using common::can::ControlCommandCanOutput;
   using common::can::ControlCommandOutputMode;
 
-  // The tap address is Zephyr net_config's (test/zephyr_app/net-fvp-tap.conf),
-  // up before main().
+  // The tap address is Zephyr net_config's (the image's board network file,
+  // controller_bringup/zephyr/net-fvp-tap.toml), up before main().
   ControlCommandCanOutput output;
   ASSERT_MSG(output.init(), "CAN UDP tunnel initializes");
   ASSERT_MSG(

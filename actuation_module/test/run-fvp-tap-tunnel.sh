@@ -5,7 +5,7 @@
 # and vcan0 in a container's own network namespace:
 #
 #   scripts/run-in-netns.sh --vcan --tap -- \
-#     actuation_module/test/run-fvp-tap-tunnel.sh build/zephyr-fvp-tap-can
+#     actuation_module/test/run-fvp-tap-tunnel.sh
 #
 # The network comes from, in order:
 #   1. a tap0 (and vcan0) already configured: used as found, no
@@ -16,28 +16,39 @@
 #      namespaces): the script re-runs itself there with its own tap0 and
 #      vcan0, so nothing on the host changes. FVP_TAP_NETNS=0 disables it.
 #
-# The model is started from the build dir's recorded run_armfvp command
-# (`build.sh --run`), which needs neither west nor cmake.
+# The program is the image can_output_test_bringup:fvp-aemv8r-smp-tap
+# (actuation_module/src/test_bringup/can_output_test/system.toml), booted with
+#
+#   nros run can_output_test_bringup:fvp-aemv8r-smp-tap \
+#     --expect "CAN output tests passed" --forbid "ZEPHYR FATAL ERROR"
+#
+# which builds it when it is stale and runs the model on tap0 (the image's
+# run.nic). `nros build can_output_test_bringup:fvp-aemv8r-smp-tap` ahead of
+# this script keeps the build out of the run's timeout. The CLI is $NROS_CLI,
+# or `nros` on PATH; it needs the environment a build needs (ARMFVP_BIN_PATH,
+# the message prefixes), so the namespace is the job container's own on CI
+# (ASI_NETNS_DIRECT=1), not run-in-netns.sh's plain container.
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-BUILD_DIR="${1:-${ROOT_DIR}/build/zephyr-fvp-tap-can}"
+IMAGE="${FVP_TAP_CAN_IMAGE:-can_output_test_bringup:fvp-aemv8r-smp-tap}"
+NROS_CLI="${NROS_CLI:-nros}"
 TAP="${FVP_TAP_INTERFACE:-tap0}"
 IFACE="${VCAN_IFACE:-vcan0}"
 TIMEOUT_SECONDS="${FVP_TAP_TIMEOUT_SECONDS:-120}"
-# The collector starts before the model, so its deadline must
-# outlive the FVP timeout to count commands emitted after a slow build or boot.
-COLLECTOR_TIMEOUT_SECONDS=$((TIMEOUT_SECONDS + 30))
+SETTLE_SECONDS="${SETTLE_SECONDS:-15}"
+# The collector starts before the model, so its deadline must outlive the
+# run's timeout and settle to count commands emitted after a slow boot.
+COLLECTOR_TIMEOUT_SECONDS=$((TIMEOUT_SECONDS + SETTLE_SECONDS + 30))
 
 if [ ! -e /dev/net/tun ]; then
   echo "SKIP: /dev/net/tun is missing" >&2
   exit 77
 fi
 
-if [ ! -f "${BUILD_DIR}/zephyr/zephyr.elf" ]; then
-  echo "Missing ELF: ${BUILD_DIR}/zephyr/zephyr.elf" >&2
-  echo "Build first: ./build.sh --platform zephyr-fvp --network tap --can-output-test -d ${BUILD_DIR}" >&2
+if ! command -v "${NROS_CLI}" >/dev/null 2>&1; then
+  echo "No nano-ros CLI: NROS_CLI=${NROS_CLI} is not executable (just setup-cli in modules/nros)" >&2
   exit 1
 fi
 
@@ -53,7 +64,7 @@ run_in_netns() {
     return 0
   fi
   echo "No usable ${TAP} on the host: running in a private network namespace"
-  exec unshare -rn env FVP_TAP_IN_NETNS=1 "$0" "${BUILD_DIR}"
+  exec unshare -rn env FVP_TAP_IN_NETNS=1 "$0"
 }
 
 link_is_up() {
@@ -153,25 +164,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The model does not exit after the test: stop it (timeout(1) leads its own
-# process group) once the console says the test passed and the collector has
-# its command, or let the timeout end it.
-timeout --kill-after=5s "${TIMEOUT_SECONDS}s" \
-  "${ROOT_DIR}/build.sh" --platform zephyr-fvp --run -d "${BUILD_DIR}" >"${fvp_log}" 2>&1 &
-fvp_pid=$!
-while kill -0 "${fvp_pid}" 2>/dev/null; do
-  if grep -q "CAN output tests passed" "${fvp_log}" &&
-     ! kill -0 "${collector_pid}" 2>/dev/null; then
-    kill -TERM -- "-${fvp_pid}" 2>/dev/null || kill -TERM "${fvp_pid}" 2>/dev/null || true
-    break
-  fi
-  sleep 1
-done
+# nros run stops the model once the console has said the test passed and the
+# settle window is over (a crash in it still fails the run), or when the
+# timeout passes first (exit 1). The datagrams leave before the pass line,
+# so the collector has its command by then or soon after.
 set +e
-wait "${fvp_pid}"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" run "${IMAGE}" --timeout "${TIMEOUT_SECONDS}" \
+      --expect "CAN output tests passed" \
+      --forbid "ZEPHYR FATAL ERROR" --settle "${SETTLE_SECONDS}" ) >"${fvp_log}" 2>&1
 fvp_rc=$?
 set -e
+# The collector stops at its first accepted command; give it a few seconds
+# past the run, then end it: a collector still waiting then has none.
+for _ in $(seq 1 10); do
+  kill -0 "${collector_pid}" 2>/dev/null || break
+  sleep 1
+done
+kill "${collector_pid}" 2>/dev/null || true
 wait "${collector_pid}" 2>/dev/null || true
+
+if [ "${fvp_rc}" != "0" ]; then
+  echo "nros run ${IMAGE} failed (exit ${fvp_rc})" >&2
+  cat "${fvp_log}" >&2
+  cat "${gateway_log}" >&2
+  exit 1
+fi
 
 if ! grep -q "CAN output tests passed" "${fvp_log}"; then
   echo "FVP UART did not report CAN output tests passed" >&2
@@ -180,7 +198,8 @@ if ! grep -q "CAN output tests passed" "${fvp_log}"; then
   exit 1
 fi
 
-accepted="$(cat "${accepted_file}" 2>/dev/null || echo 0)"
+accepted="$(cat "${accepted_file}" 2>/dev/null || true)"
+accepted="${accepted:-0}"
 if [ "${accepted}" -lt 1 ]; then
   echo "gateway/vcan decoder received no accepted command" >&2
   cat "${gateway_log}" >&2
@@ -188,10 +207,5 @@ if [ "${accepted}" -lt 1 ]; then
   exit 1
 fi
 
+grep "nros run: matched" "${fvp_log}" || true
 echo "FVP TAP UDP tunnel roundtrip OK (${accepted} command(s))"
-# 124/137: the timeout ended the model; 143: stopped above after the pass.
-if [ "${fvp_rc}" != "0" ] && [ "${fvp_rc}" != "124" ] && [ "${fvp_rc}" != "137" ] &&
-   [ "${fvp_rc}" != "143" ]; then
-  echo "FVP exited ${fvp_rc}" >&2
-  exit "${fvp_rc}"
-fi
