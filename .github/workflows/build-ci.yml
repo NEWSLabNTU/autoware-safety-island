@@ -52,11 +52,15 @@ jobs:
 
       # Same reason as the other two jobs: nano-ros's prebuilt SDK dists are
       # .tar.zst and the devcontainer image has no zstd binary.
+      # `apt-get update` exits 100 when any one index fails, and the image's
+      # autonomoustuff source answers 403 since 2026-12-02 (every job died
+      # here). The install still needs the index it reads, so a missing
+      # package fails at the install, not here. The other installs follow.
       - name: Install zstd (nano-ros SDK dists are .tar.zst)
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       # phase-3 W1 — the Zephyr platforms build on nano-ros: the host `nros`
@@ -138,7 +142,7 @@ jobs:
           ASI_NETNS_DIRECT: '1'
         run: |
           command -v ip >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq iproute2
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq iproute2
           }
           .github/scripts/run-zephyr-fvp-tap-ci.sh
 
@@ -188,7 +192,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Install Rust toolchain (nano-ros CLI + runtime)
@@ -224,7 +228,7 @@ jobs:
           ASI_NETNS_DIRECT: '1'
         run: |
           command -v ip >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq iproute2
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq iproute2
           }
           .github/scripts/run-freertos-vcan-ci.sh
 
@@ -271,7 +275,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Install Rust toolchain (nano-ros CLI + runtime)
