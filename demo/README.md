@@ -185,5 +185,6 @@ python3 demo/can_carla_bridge/bridge.py --interface vcan0 --timeout 5 --ego-role
 
 The `fvp-tap` controller image publishes on DDS only (`build.sh` has no
 `--control-output`), so nothing reaches the gateway yet. The tunnel runs in
-the tap network's `--can-output-test` program:
+the tap network's CAN output test image
+(`can_output_test_bringup:fvp-aemv8r-smp-tap`):
 `.github/scripts/run-zephyr-fvp-tap-ci.sh`.

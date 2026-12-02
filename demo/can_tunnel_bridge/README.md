@@ -18,13 +18,13 @@ python3 gateway.py --bind 192.168.10.1 --port 5555 --interface vcan0
 Build and run FVP from the repository root:
 
 ```bash
-./build.sh --platform zephyr-fvp --network tap --can-output-test \
-  -d build/zephyr-fvp-tap-can
-west build -d build/zephyr-fvp-tap-can --target run
+cd actuation_module
+nros run can_output_test_bringup:fvp-aemv8r-smp-tap \
+  --expect "CAN output tests passed" --timeout 200
 ```
 
-On the tap network `--can-output-test` builds the CAN output test program
-with `CAN_ONLY` over this tunnel; the `fvp-tap` controller image publishes on
+The image `can_output_test_bringup:fvp-aemv8r-smp-tap` is the CAN output
+test program with `CAN_ONLY` over this tunnel; the `fvp-tap` controller image publishes on
 DDS only (`build.sh` has no `--control-output`).
 `actuation_module/test/run-fvp-tap-tunnel.sh` runs this roundtrip end to
 end.
