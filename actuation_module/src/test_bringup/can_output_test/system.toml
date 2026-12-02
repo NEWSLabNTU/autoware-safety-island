@@ -47,3 +47,32 @@ os_config     = [
   "../../../test/zephyr_app/can_loopback.overlay",
 ]
 knobs.memory.heap_bytes = 8388608
+
+# The same program on the TAP network (the Zephyr FVP CI job's tap tunnel
+# step, actuation_module/test/run-fvp-tap-tunnel.sh): the CAN output leaves
+# over the FVP UDP tunnel (asi_common's can_udp_tunnel_driver.cpp) to the
+# host gateway on tap0's 192.168.10.1:5555 (demo/can_tunnel_bridge/gateway.py),
+# which puts the frames on vcan0; there is no CAN controller in the image.
+# Its Kconfig is the controller's [image.fvp-tap] (the board network file
+# net-fvp-tap.toml, 192.168.10.2 static, and prj-fvp-tap.conf) plus the
+# tunnel fragments of the Zephyr test programs (test/zephyr_app). The model
+# takes tap0 as the host bridge's TAP (run.nic), as the controller's tap
+# images do. Run it in a namespace that has tap0 and vcan0
+# (scripts/run-in-netns.sh --vcan --tap):
+#
+#   nros run can_output_test_bringup:fvp-aemv8r-smp-tap \
+#     --expect "CAN output tests passed" --forbid "ZEPHYR FATAL ERROR" --timeout N
+[image.fvp-aemv8r-smp-tap]
+board         = "fvp-aemv8r-smp"
+entry         = "asi_can_output_test_zephyr"
+runs_nano_ros = false
+os_config     = [
+  "../../controller_bringup/zephyr/net-fvp-tap.toml",
+  "../../controller_bringup/zephyr/prj-actuation.conf",
+  "../../controller_bringup/zephyr/prj-fvp.conf",
+  "../../controller_bringup/zephyr/prj-fvp-tap.conf",
+  "../../../test/zephyr_app/output_can_only.conf",
+  "../../../test/zephyr_app/can_udp_tunnel.conf",
+]
+knobs.memory.heap_bytes = 8388608
+run.nic = { tap = "tap0" }
