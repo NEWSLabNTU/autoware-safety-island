@@ -85,7 +85,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Initialize Zephyr workspace
@@ -200,7 +200,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Install Rust toolchain (nano-ros CLI + runtime)
