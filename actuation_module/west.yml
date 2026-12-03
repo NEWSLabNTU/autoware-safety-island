@@ -29,7 +29,15 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-11-30: c9cf98690d, past a73e626748 (135 commits): nros12
+    # ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
+    # (re-cut 9) plus four picks: #5244 and #5273 (release tooling), #5295
+    # (the /diagnostics reporter whose type Cyclone cannot carry no longer
+    # fails the node, with the census fold) and #5316 (the census counts
+    # every contract a model folds in). The s32z270 west fragment is
+    # unchanged. Stacks on the FVP re-sync check's boot-window exemption
+    # (nros12 B57). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-30: c9cf98690d, past a73e626748 (135 commits): nros12
     # re-cut 6, replacing re-cut 5 (ef0adcd9d2, which failed nano-ros tier
     # 2). Reverts the issue 2845 fix (issue reopened), issue 3017 (the
     # threadx-linux tick), 3034 (a FreeRTOS TU on another kernel layout
@@ -365,7 +373,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: c9cf98690dbdc36306dd5e865409a1b8db9296a0
+      revision: af5d49be0fea00365f486d19cfab912a14bc3e17
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
