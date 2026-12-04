@@ -18,13 +18,14 @@
 #   release's tagged commit; actuation_module/west.yml says the same
 #   (LOCKSTEP).
 # source (NROS_DEV_CLI=1): build the CLI and the launch resolver from
-#   modules/nros, for trying nano-ros changes no release has yet (branch
-#   nano-ros-next is built this way). Only this path skips the CLI's
+#   modules/nros, for trying nano-ros changes no release has yet (a
+#   nano-ros-next pin that is no nightly's tag). Only this path skips the CLI's
 #   staleness gate, and only on a clean checkout.
 #
 # NROS_DEV_CLI unset picks one: release when modules/nros is the pinned
-# release's tagged commit, source (and says so) when it is another commit, as
-# on nano-ros-next. NROS_DEV_CLI=0 forces release and refuses such a checkout.
+# release's tagged commit, source (and says so) when it is another commit.
+# A nightly pins the same way (`version = "nightly-<date>"`, tag
+# nros-nightly-<date>), as nano-ros-next does. NROS_DEV_CLI=0 forces release and refuses such a checkout.
 
 nros_cli_select() {
   local root="${ROOT_DIR:?ROOT_DIR unset}"

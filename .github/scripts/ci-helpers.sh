@@ -14,8 +14,8 @@
 set -euo pipefail
 
 # nros_cli_select: the release actuation_module/nros-toolchain.toml pins, or
-# modules/nros's CLI when modules/nros is not that release's tag (branch
-# nano-ros-next; the log says which). Each lane calls it in its Phase 0.
+# modules/nros's CLI when modules/nros is not that release's tag (the log
+# says which; nano-ros-next pins a dated nightly, a release too). Each lane calls it in its Phase 0.
 # shellcheck source=../../scripts/nros-cli.sh
 source "${ROOT_DIR}/scripts/nros-cli.sh"
 
