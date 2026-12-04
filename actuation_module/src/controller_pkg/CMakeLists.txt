@@ -59,17 +59,6 @@ if(DEFINED ENV{ASI_RX_COUNTERS} OR ASI_RX_COUNTERS)
 endif()
 target_compile_features(controller_lib PUBLIC cxx_std_17)
 
-# --- Zephyr: the generated entry is compiled into `app` ----------------------
-# nano_ros_entry() appends a generated main TU to `app` that includes the
-# component HEADER and constructs the Controller, so `app` needs the same
-# include context as the component library.
-if(TARGET app)
-  target_include_directories(app PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/autoware_trajectory_follower_node/include")
-  target_link_libraries(app PRIVATE ${_AUTOWARE_DEPS} asi_common)
-endif()
-
 # --- FreeRTOS POSIX: the SocketCAN vcan sender (build.sh --can-output-test) --
 # A host test program, not part of the image: it drives the controller's CAN
 # output stack (encoder + SocketCAN backend) against a Linux vcan0, for
