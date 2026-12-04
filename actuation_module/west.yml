@@ -29,7 +29,18 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
+    # ON main, 2026-12-04: 3106e89f96, the dated nightly nros-nightly-2026-12-03
+    # (241 commits past the nros12 cut 7b81934ce6; release/nros12's head
+    # af5d49be0f is not its ancestor, but its four picks have their main
+    # originals here). Adds phase-581 W9-W12 (hand-written zephyr/Kconfig
+    # settings become registry rows; nros-env reads the run-time rows),
+    # phase-593 (an unstated heap is refused; two Zephyr boards take the rest
+    # of RAM), issue 2956 (zenoh's always-held writers become on-demand puts),
+    # the E2E validator re-baseline on a restarted publisher, #2726 (the CLI
+    # decides image-crate bundling) and the nightly channel. The s32z270 west
+    # fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
     # (re-cut 9) plus four picks: #5244 and #5273 (release tooling), #5295
     # (the /diagnostics reporter whose type Cyclone cannot carry no longer
     # fails the node, with the census fold) and #5316 (the census counts
@@ -373,7 +384,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: af5d49be0fea00365f486d19cfab912a14bc3e17
+      revision: 3106e89f96aeeed7c2285757f53963c1aca1d08f
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
