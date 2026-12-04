@@ -39,8 +39,12 @@ of a lane's own run and asi_common's stale `PLATFORM_*` note; the FreeRTOS
 test entries' `asi_common` fallback stays, because the census closure that
 nano-ros issue 2899 added misses it (see "Dropped on nano-ros-next (pin
 0e4afce2fa, I50 and P10)" and "(pin 0e4afce2fa)"). Pin 3106e89f96 drops
-no island code; it drops the source-built CLI on `nano-ros-next` (see "Pin
-on nano-ros-next").
+the source-built CLI on `nano-ros-next` (see "Pin on nano-ros-next") and
+controller_pkg's Zephyr `app` re-link; every other workaround was checked
+against it and stays: the FreeRTOS test entries' `asi_common` fallback
+(issue 2899's closure still misses `src/asi_tests/`) and the P3
+`declare_parameter()` defaults (issue 2901's fix was reverted for nros12)
+(see "Dropped on nano-ros-next (pin 3106e89f96)").
 
 Goal: leave the island with application code only. What still ties it to
 a platform after phase 14 moves to nano-ros (rclcpp API, platform, board
@@ -813,6 +817,59 @@ Each fix is in the pin (`git merge-base --is-ancestor`). CI run 45769783165
   the same build dir rebuilt clean, check included. Every fresh zephyr-s32z
   build since has done the same (see pin 1a638e9958).
 
+### Dropped on nano-ros-next (pin 3106e89f96)
+
+Every workaround this document still lists, checked against nano-ros main
+3106e89f96 with the prebuilt CLI `nightly-2026-12-03`. One goes. CI run
+47321175588 (921b666) green on all three lanes: FreeRTOS POSIX
+14 min, FreeRTOS AN536 19 min, Zephyr FVP 34 min.
+
+- 921b666, `controller_pkg/CMakeLists.txt`: the `if(TARGET app)` block
+  (P9's `:65-70`, "To confirm"), which added controller_pkg's include
+  directories, the six Autoware packages and asi_common to Zephyr's `app`.
+  nano-ros's `nano_ros_entry()` already does it: on Zephyr it links the
+  component libraries into `app` through the entry's sidecar target and
+  copies each linked component's `INTERFACE_INCLUDE_DIRECTORIES` onto
+  `app` (`cmake/NanoRosEntry.cmake`, phase-263 C2c, 9333619625). The block
+  was redundant before this pin; the a49a8dacaf note above left it
+  untouched. A fresh `./build.sh --platform zephyr-s32z` compiles the entry
+  TU and links, text / data / bss 2002136 / 49612 / 1219048; the FVP
+  controller image is the Zephyr FVP lane's. `freertos-s32z2` (no `app`)
+  links too, 1593840 / 21384 / 1191556.
+- Kept, I50: the `asi_common` fallback in `asi_unit_test` and
+  `asi_dds_loopback_test`. Removed on a fresh build directory, `nros build
+  unit_test_bringup:freertos-posix` stops at the census as before
+  (`unit_test.cpp:23:10: fatal error: common/clock/clock.hpp: No such file
+  or directory`, `NanoRosLeafEntityFacts.cmake:324`, "the census could not
+  be taken"). nano-ros archived issue 2899 as fixed, but
+  `probe_deps::workspace_deps` (unchanged since 444e3f7c5c) still scans the
+  entry's parent directory: for `src/asi_tests/asi_unit_test` that is
+  `src/asi_tests`, so the generated `census-project-include.cmake` adds no
+  package. Reported to nano-ros as a gap of its own.
+- Kept, P3: the C++ `declare_parameter()` defaults. Per-key seeding (issue
+  2901, b5b5b581c5) was reverted for nros12 (a73e626748, in this pin) and
+  2901 is open again, behind issue 3020 (`has_parameter()` answers true for
+  an unadopted launch seed). `probe_seeds.rs` seeds all or nothing, and the
+  two `/controller` models still differ on `wheel_base`, `max_pitch_rad` and
+  `min_pitch_rad` (system.toml `[image.freertos-posix-carla]` args).
+- Checked, already gone: the P9 `fabsl` define, the Eigen workarounds,
+  `src/s32z270_zephyr_board/`, `-DBOARD_REVISION=D` and the
+  `NROS_EXTRA_BOARD_PATH` export (`git grep` finds none in the island's
+  build files), and the `add_subdirectory` fallbacks of controller_pkg and
+  the Autoware packages. `nros dev image board-facts src/controller_bringup
+  --deploy s32z` with no `NROS_EXTRA_BOARD_PATH` resolves
+  `NROS_BOARD=s32z270-rtu0-zephyr` from the installed SDK's board tree.
+- Kept, not nano-ros fixes in this pin: the Zephyr test entries' own
+  `add_subdirectory` of asi_common (an owned west entry adds its own,
+  issue 2861); `build_zephyr_test`'s FVP parameters and `test/zephyr_app`'s
+  search path (no image); `run-fvp-tap-tunnel.sh`'s own model start (no
+  nros in the netns container); `bootstrap-asi.sh`'s `--zephyr-workspace`;
+  `nros_release_sources` (an installed SDK carries no zenoh-pico or mbedtls
+  source; nano-ros is fixing it); the FreeRTOS `board_wall_clock.cpp` SNTP
+  task (the design, 0772). Still open upstream: 2982 (the S32Z stack-floor
+  walk), 3013 (the SNTP boot window), 2632 / 4015 (the RTD variant's NETC
+  netif), 4006.
+
 ### Dropped on nano-ros-next (pin 0e4afce2fa, I50 and P10)
 
 nano-ros phase-478 I50 and I51 (issues 2899 and 2900) are fixed in the pin.
@@ -1230,7 +1287,9 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
       The probe seeds launch values since nano-ros issue 2640 (in the pin),
       but only when every launch instance agrees, and the CARLA model
       differs on three values; see "Dropped on nano-ros-next (pin
-      7066a4c436, T4)".
+      7066a4c436, T4)". Still so at pin 3106e89f96: issue 2901's per-key
+      seeding was reverted for nros12 (see "Dropped on nano-ros-next (pin
+      3106e89f96)").
   - Checks: on the posix image, all 149 parameters read back by name
     (`~/get_parameters`) have the same type and value as on the pre-P3 image.
     At ea94566e87 `ros2 param list /controller` on the posix image lists all
@@ -1851,7 +1910,8 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
   (b8ef477); `can_vcan_sender` is `nano_ros_add_plain_executable` (c35a136,
   4016); the Autoware packages' add-once guard is gone (nano-ros issue
   2756); the `add_subdirectory` fallbacks are gone (pin 7066a4c436,
-  nano-ros issue 2680, T4). See "Dropped on nano-ros-next".
+  nano-ros issue 2680, T4); the Zephyr `app` re-link is gone (pin
+  3106e89f96). See "Dropped on nano-ros-next".
   - Package split (b39a736): `autoware_controller_libs` is gone;
     `src/autoware/<pkg>/` holds seven ament packages, one per vendored
     upstream package (`autoware_universe_utils`, `_interpolation`,
@@ -2175,6 +2235,11 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
   this configure's readers ran"). The `if(TARGET app)` re-link (:65-70) is
   not needed: the FVP image builds and links without it (the entry inherits
   the include dirs through the component). It goes with P9.
+- Results on nano-ros-next (pin 3106e89f96): `NROS_EXTRA_BOARD_PATH` is
+  gone since a3e3df1 (the board is nano-ros's), and `nros dev image
+  board-facts src/controller_bringup --deploy s32z` resolves it without the
+  variable. The `add_subdirectory` fallbacks went at pin 7066a4c436, the
+  `if(TARGET app)` re-link at 3106e89f96 (921b666).
 - FVP board conf: the SMSC MDIO bus and the eth/mdio/phy 80/81/82 order with
   `CHECK_INIT_PRIORITIES=n` are already the nano-ros board's, with the same
   values (dropped from `prj-fvp.conf` in P2). The rest of `prj-fvp.conf`
