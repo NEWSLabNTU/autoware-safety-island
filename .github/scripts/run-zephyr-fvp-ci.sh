@@ -163,6 +163,7 @@ NROS="${ROOT_DIR}/modules/nros"
 # The CLI is needed here first for the corrosion provisioning, which the
 # `nros configure` metadata probe uses; build.sh selects the same one.
 nros_cli_select
+nros_release_sources cyclonedds-src zenoh-pico mbedtls
 # Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
 # configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
 # workspace root so actuation_module/nros-sdk.lock governs the version.
