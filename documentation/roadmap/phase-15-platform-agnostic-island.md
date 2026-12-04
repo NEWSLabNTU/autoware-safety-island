@@ -5,9 +5,9 @@ workarounds waiting on nano-ros; P12 done: the default build runs the
 released nano-ros 0.6.0-nros11. The work that needs nano-ros past nros11 (a
 main pin, the parameter workarounds' removal, P4) waits on branch
 `nano-ros-next` for nros12. nano-ros gaps filed as issues 4005-4018.
-On branch `nano-ros-next` nano-ros is pinned at main 0e4afce2fa (2026-11-27,
-the nros12 release-lane commit)
-and the CLI is built from source; there P4, P5 and P7 are done too, P6 for
+On branch `nano-ros-next` nano-ros is pinned at main 3106e89f96 (2026-12-04,
+the dated nightly `nros-nightly-2026-12-03`) and the CLI is that nightly's
+prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-03`); there P4, P5 and P7 are done too, P6 for
 the FVP images, P8, P10 but one console check (every lane runs the
 controller and the unit and loopback tests on `nros run --expect`; the vcan
 roundtrip and the FVP tap tunnel run in CI in a network namespace of their
@@ -38,7 +38,9 @@ nano-ros-next (pin 52fcb58126)"). Pin 0e4afce2fa drops the last hand grep
 of a lane's own run and asi_common's stale `PLATFORM_*` note; the FreeRTOS
 test entries' `asi_common` fallback stays, because the census closure that
 nano-ros issue 2899 added misses it (see "Dropped on nano-ros-next (pin
-0e4afce2fa, I50 and P10)" and "(pin 0e4afce2fa)").
+0e4afce2fa, I50 and P10)" and "(pin 0e4afce2fa)"). Pin 3106e89f96 drops
+no island code; it drops the source-built CLI on `nano-ros-next` (see "Pin
+on nano-ros-next").
 
 Goal: leave the island with application code only. What still ties it to
 a platform after phase 14 moves to nano-ros (rclcpp API, platform, board
@@ -98,7 +100,38 @@ Related, not ours: 3761 (CAN FD E2E profile and a FlexCAN helper).
 
 ## Pin on nano-ros-next
 
-nano-ros main 0e4afce2fa (2026-11-27), 46 commits over 52fcb58126. It adds
+nano-ros main 3106e89f96 (2026-12-04), published as the dated nightly
+`nros-nightly-2026-12-03`: 241 commits past the nros12 cut 7b81934ce6.
+The branch went through a73e626748 (re-cut 4), c9cf98690d (re-cut 6) and
+af5d49be0f (release/nros12 head) since 0e4afce2fa; af5d49be0f is not an
+ancestor of this pin, but its four picks (#5244, #5273, #5295, #5316)
+have their main originals here. It adds phase-581 W9-W12 (hand-written
+`zephyr/Kconfig` settings become registry rows; `nros-env` reads the
+run-time rows), phase-593 (an unstated heap is refused), issue 2956 (zenoh
+on-demand puts), the E2E validator re-baseline on a restarted publisher,
+#2726 (the CLI decides image-crate bundling) and the nightly channel. Every
+`CONFIG_NROS_*` symbol the island sets still exists. The s32z270 west
+fragment is unchanged. Also on the branch since 0e4afce2fa: the FVP
+re-sync check reports its boot window instead of grading it, the CI apt
+fix, and the CAN output tunnel test as an nros image booted by `nros run`.
+
+The CLI is the nightly's prebuilt one, not built from source:
+`actuation_module/nros-toolchain.toml` pins `version =
+"nightly-2026-12-03"`, the tag is `modules/nros`'s commit, so
+`nros_cli_select` takes the release road and installs it with the pinned
+commit's `install.sh --version nightly-2026-12-03` (sha256-checked) into
+`$NROS_HOME/sdk/nros/nightly-2026-12-03`. Never the rolling `nros-nightly`
+tag, whose assets change every night; nightlies are deleted after about 30
+days, after which the pin must move or build the source CLI
+(`NROS_DEV_CLI=1`). What this drops: the source build of the CLI, the
+launch resolver and the runner packages in every lane. What it costs: an
+installed nano-ros tree carries no checkout sources, so
+`nros_release_sources` (ci-helpers.sh) provisions zenoh-pico and mbedtls
+(the census host build of the test images links the zenoh backend whatever
+the image's RMW) and the Zephyr module's Cyclone DDS from the SDK store.
+CI run 47298246219 is green on all three lanes.
+
+Before that, nano-ros main 0e4afce2fa (2026-11-27), 46 commits over 52fcb58126. It adds
 PR 4941 (issue 2950: a one-attempt or forever zenoh open bounds its TCP
 connect), PR 4943 (issue 2994: a TCP connect a signal interrupted is
 finished; nros12 B46), PR 4947 (issue 2992: a launch seed is parsed into
@@ -483,12 +516,14 @@ refusal: every double is a float literal, every integer an integer.
   (fetching that one tag when a narrow clone lacks it). Here the two differ,
   so it builds the CLI and the launch resolver from `modules/nros` and logs
   `nros-cli: modules/nros is <sha>, not release nros-<v> (<tag sha>):
-  building the source CLI`. No flag is needed: `./build.sh` and every CI lane
-  take the source path on this branch, and the release path on `nano-ros`,
-  where the submodule is the tag. `NROS_DEV_CLI=1` forces source,
-  `NROS_DEV_CLI=0` forces release (and refuses this checkout).
-- `nros-toolchain.toml` keeps `0.6.0-nros11`: it is only the comparison point
-  until nros12; the submodule and `west.yml` move together (LOCKSTEP).
+  building the source CLI`. Since pin 3106e89f96 the two agree here too:
+  `nros-toolchain.toml` pins the dated nightly `nightly-2026-12-03`, whose
+  tag `nros-nightly-2026-12-03` is the submodule's commit, so this branch
+  takes the release path (the prebuilt nightly), as `nano-ros` does with
+  `0.6.0-nros11`. `NROS_DEV_CLI=1` forces source, `NROS_DEV_CLI=0` forces
+  release. A pin that is no nightly's tag goes back to the source path.
+- The submodule, `west.yml` and `nros-toolchain.toml` move together
+  (LOCKSTEP).
 - After a pin bump: `git -C modules/nros submodule update --init
   packages/cli/third-party/play_launch`, then `just setup-launch-resolve` in
   `modules/nros` (or let the source path's own cargo build do it).
