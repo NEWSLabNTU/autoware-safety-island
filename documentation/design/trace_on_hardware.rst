@@ -1,9 +1,9 @@
 .. Copyright (c) 2026, Arm Limited.
 .. SPDX-License-Identifier: Apache-2.0
 
-=====================================
+========================================
 Taking the trace tooling to real silicon
-=====================================
+========================================
 
 Notes for the NXP CANHUBK344 lane. :doc:`zephyr_tracing` is the reference for
 the subsystem itself; this document is only what changes off the model. Everything in :doc:`trace_extraction` was
@@ -16,7 +16,7 @@ XIP from flash, 128 KiB + 320 KiB SRAM).
 
 
 Before anything else: the defaults are wrong for hardware
-========================================================
+=========================================================
 
 This is reachable without making a single deliberate choice, which is why it
 comes ahead of the wrap and the drop counter below.

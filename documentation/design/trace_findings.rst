@@ -1,9 +1,9 @@
 .. Copyright (c) 2026, Arm Limited.
 .. SPDX-License-Identifier: Apache-2.0
 
-===========================================
+============================================
 What the execution timelines actually showed
-===========================================
+============================================
 
 Analysis of six FreeRTOS captures (mps2-an385 under QEMU, from
 nano-ros-rt-eval) and three Zephyr captures (``fvp_baser_aemv8r``, this
