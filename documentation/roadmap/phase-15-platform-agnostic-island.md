@@ -1364,7 +1364,8 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
     `before` profile exactly the old `ACTUATION_PARAM_PROFILE_BEFORE` values
     (stopped_acc -0.4, emergency_acc -0.75, emergency_jerk -1.0, min_acc
     -0.75, min_jerk -1.0), and the CARLA image its three args, with every
-    other value unchanged. Kept as found, for a later decision:
+    other value unchanged. Kept as found then (since set to upstream's, see
+    "Findings to decide"):
     `ego_nearest_dist_threshold` and `ego_nearest_yaw_threshold` are 0.0 (no
     TU ever gave them a default; upstream's common.param.yaml has 3.0 and
     1.046). Both S32Z270 entries seed the 145 values
@@ -2276,12 +2277,13 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
 
 ## Findings to decide
 
-- `ego_nearest_dist_threshold` and `ego_nearest_yaw_threshold` are 0.0 on
-  every image: no translation unit ever gave them a default, and no launch
-  value seeded them, so the MPC and PID nearest-index search runs with 0 m /
-  0 rad soft limits. Upstream's `common.param.yaml` has 3.0 and 1.046. P3
-  kept 0.0 (`config/trajectory_follower_node.param.yaml`) so as not to change
-  behaviour; changing them is a controller decision to measure on CARLA.
+- Decided 2026-12-06: `ego_nearest_dist_threshold` and
+  `ego_nearest_yaw_threshold` take upstream's `common.param.yaml` values,
+  3.0 m and 1.046 rad, in `config/trajectory_follower_node.param.yaml`.
+  Before, they were 0.0 on every image: no translation unit gave them a
+  default and no launch value seeded them, so the MPC and PID nearest-index
+  search ran with 0 m / 0 rad soft limits. P3 had kept 0.0 so as not to
+  change behaviour. Not yet measured on CARLA.
 
 ## To confirm: results (2026-11-16, nano-ros 5b9e8844a4)
 
