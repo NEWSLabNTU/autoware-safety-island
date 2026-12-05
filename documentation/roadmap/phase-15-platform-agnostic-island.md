@@ -144,11 +144,17 @@ tag, whose assets change every night; nightlies are deleted after about 30
 days, after which the pin must move or build the source CLI
 (`NROS_DEV_CLI=1`). What this drops: the source build of the CLI, the
 launch resolver and the runner packages in every lane. What it costs: an
-installed nano-ros tree carries no checkout sources, so
-`nros_release_sources` (ci-helpers.sh) provisions zenoh-pico and mbedtls
-(the census host build of the test images links the zenoh backend whatever
-the image's RMW) and the Zephyr module's Cyclone DDS from the SDK store.
-CI run 47298246219 is green on all three lanes.
+installed nano-ros tree carries no checkout sources, so each lane provisions
+them from the SDK store. Since aee830d that is `nros_provision`
+(ci-helpers.sh): `nros setup <board> --rmw cyclonedds` for the boards its
+images name (toolchains, emulator, FreeRTOS kernel, lwIP, the Zephyr
+module's Cyclone DDS source, corrosion) plus `nros setup linux --rmw zenoh`
+for the census host of the test images, which links the zenoh backend
+whatever the image's RMW (nano-ros issue 3109). It replaced
+`nros_release_sources` (per-source `nros setup --source`). Not `nros setup
+--workspace`: it plans every image's board, emulator and SDK in every lane
+(a scoped `--image` is nano-ros intake, low priority). CI run 47298246219
+is green on all three lanes; aee830d's is 47500986362.
 
 Before that, nano-ros main 0e4afce2fa (2026-11-27), 46 commits over 52fcb58126. It adds
 PR 4941 (issue 2950: a one-attempt or forever zenoh open bounds its TCP
@@ -858,10 +864,24 @@ entries (`fresh`), and the unit and loopback tests pass on `nros run`.
   asi_common through the entry's package.xml `<depend>`.
 - Kept, P3: the C++ `declare_parameter()` defaults (issue 2901, behind
   3020), as at 3106e89f96.
-- Kept, as at 3106e89f96: `nros_release_sources` (the installed SDK still
-  carries no zenoh-pico, mbedtls or Cyclone DDS source) and the other
-  non-nano-ros items listed there. Still open upstream: 2982, 3013, 2632 /
-  4015, 4006.
+- Gone after the pin, aee830d: `nros_release_sources`. The board plans of
+  `nros setup <board> --rmw <rmw>` bring every source it fetched, and
+  `nros setup linux --rmw zenoh` the census host's (issue 3109, in the pin).
+  CI run 47500986362 green on all three lanes.
+- Added after the pin, 2f4e908: the board re-ask (nano-ros issue 2866,
+  #4767, in the pin). The AN536 and S32Z2 images state
+  `knobs.clock.board_resync_interval_ms = 2000`; the island's SNTP task
+  (`board_wall_clock.cpp`) re-queries every `ASI_SNTP_REQUERY_MS` (2 s)
+  while nano-ros keeps asking, behind a sequence lock; the controller logs
+  "Stamp clock moved: <+/-n> s" when the wall clock moves 10 s or more
+  against the age clock (nano-ros counts no step for a re-answer by the
+  latched source, RFC-0141 D2). The AN536 lane steps its responder +1000 s
+  15 s after its first answer and expects the line: CI run 47498108573,
+  step at 08:25:29.30, answer at +1000 s at 30.35, "Stamp clock moved:
+  +1000 s at cycle 481" at 32.36. That is the evidence nano-ros issue 0772
+  closes on (criterion 3 amended to it, nano-ros #5532).
+- Kept, as at 3106e89f96: the other non-nano-ros items listed there. Still
+  open upstream: 2982, 3013, 2632 / 4015, 4006.
 
 ### Dropped on nano-ros-next (pin 3106e89f96)
 
@@ -910,7 +930,7 @@ Every workaround this document still lists, checked against nano-ros main
   issue 2861); `build_zephyr_test`'s FVP parameters and `test/zephyr_app`'s
   search path (no image); `run-fvp-tap-tunnel.sh`'s own model start (no
   nros in the netns container); `bootstrap-asi.sh`'s `--zephyr-workspace`;
-  `nros_release_sources` (an installed SDK carries no zenoh-pico or mbedtls
+  `nros_release_sources` (gone at aee830d, see pin f9328488ab; an installed SDK carries no zenoh-pico or mbedtls
   source; nano-ros is fixing it); the FreeRTOS `board_wall_clock.cpp` SNTP
   task (the design, 0772). Still open upstream: 2982 (the S32Z stack-floor
   walk), 3013 (the SNTP boot window), 2632 / 4015 (the RTD variant's NETC
