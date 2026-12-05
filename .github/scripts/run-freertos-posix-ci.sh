@@ -44,6 +44,23 @@ fi
 mkdir -p "${ROOT_DIR}/build/freertos-posix"
 ln -sfn "${controller_entry}" "${ROOT_DIR}/build/freertos-posix/actuation_posix_entry"
 
+# WITNESS ONLY: dump the census parameter list for the +2 diff.
+census_json="${ROOT_DIR}/actuation_module/build/nros/models/controller_bringup/system_model.census.json"
+echo "CENSUS-DUMP-BEGIN ${census_json}"
+python3 - "${census_json}" <<'PYEOF' || true
+import json, sys
+d = json.load(open(sys.argv[1]))
+c = d.get("census", d)
+ps = c.get("parameters")
+if ps is None:
+    print("CENSUS-KEYS", list(d.keys()), list(c.keys()) if isinstance(c, dict) else type(c))
+else:
+    print("CENSUS-COUNT", len(ps))
+    for line in sorted("%s %s" % (p.get("node"), p.get("name")) for p in ps):
+        print("CENSUS-PARAM", line)
+PYEOF
+echo "CENSUS-DUMP-END"
+
 # nros build ran `nros configure` before the cmake configure; this asserts nothing it writes
 # is missing or stale afterwards (nano-ros's CI hook for the same check).
 echo "Phase 1b - nros configure --check"
