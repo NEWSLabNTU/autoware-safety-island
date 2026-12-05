@@ -1,9 +1,9 @@
 .. Copyright (c) 2026, Arm Limited.
 .. SPDX-License-Identifier: Apache-2.0
 
-==========================================
+=============================================
 Extracting an execution timeline, either lane
-==========================================
+=============================================
 
 Both targets can produce a per-task execution timeline, and both now emit it
 in the same shape, so one analyser serves both and the numbers are directly
