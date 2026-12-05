@@ -815,6 +815,31 @@ void Controller::callbackTimerControl()
       static_cast<unsigned long>(wall.steps));
   }
 
+  // A later move of the wall clock against the age clock: a re-sync that
+  // installed a different time (the board source re-asked under
+  // clock.board_resync_interval_ms, or an SNTP re-sync) after its server
+  // stepped. nano-ros counts no step for a re-answer by the latched source, so
+  // the first-cycle line above cannot show it; this line does, once per move
+  // of at least kMoveS. Not smaller: on the FVP the guest clock races, and
+  // every SNTP re-sync pulls the wall clock back by about its interval times
+  // the guest's excess rate (~2 s), which is no step. Whole seconds, as above.
+  {
+    constexpr double kMoveS = 10.0;
+    static double wall_offset = 0.0;
+    const double offset = Clock::now() - now;
+    if (this_cycle == 1) {
+      wall_offset = offset;
+    } else if (offset - wall_offset >= kMoveS || wall_offset - offset >= kMoveS) {
+      const double moved = offset - wall_offset;
+      const long moved_s = static_cast<long>(moved >= 0.0 ? moved + 0.5 : moved - 0.5);
+      log_info(
+        "Stamp clock moved: %s%ld s at cycle %lu, now %lu s",
+        moved_s >= 0 ? "+" : "", moved_s, static_cast<unsigned long>(this_cycle),
+        static_cast<unsigned long>(Clock::now()));
+      wall_offset = offset;
+    }
+  }
+
   // 1. Supervision: selected-source + feedback arrival checks. This runs
   // before anything else and is independent of controller readiness — a
   // fault on the selected source (or dead feedback) latches SI_STOP, and
