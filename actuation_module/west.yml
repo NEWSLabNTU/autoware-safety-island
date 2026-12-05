@@ -29,6 +29,12 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
+    # WITNESS ONLY, 2026-12-06: 66e979ea04, head of nano-ros PR 5571 (branch
+    # fix/probe-seeds-per-key-2901-r3): the census-host store fix (#5569)
+    # plus issue 2901's per-key launch-seed probe re-land. Branch
+    # asi-p5571-66e9 only; not for landing. nros-toolchain.toml and
+    # nros-sdk.lock are unchanged.
+    #
     # ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
     # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
     # census and probe scan the whole workspace src/, so the FreeRTOS test
@@ -394,7 +400,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: f9328488ab02715a8c4de0c54620bec79ade23c1
+      revision: 66e979ea044e30dbf543891f287569b2761922f6
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
