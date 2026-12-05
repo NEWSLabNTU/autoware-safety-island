@@ -32,8 +32,6 @@ function(asi_host_test name main inc)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-asi_host_test(input_staleness_gate_test
-  ${ACTUATION_DIR}/test/test_input_staleness_gate.cpp ${FOLLOWER_INC})
 asi_host_test(trajectory_buffer_policy_test
   ${ACTUATION_DIR}/test/test_trajectory_buffer_policy.cpp ${MPC_INC})
 asi_host_test(candidate_selection_test

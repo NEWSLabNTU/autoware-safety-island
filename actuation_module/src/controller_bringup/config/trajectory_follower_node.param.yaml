@@ -19,7 +19,6 @@
     # Control period (s); stock Autoware runs 0.03. nano-ros derives the
     # control tier's spin period from it (launch/system.contract.yaml).
     ctrl_period: 0.03
-    timeout_thr_sec: 0.5
     # Per-source arrival-age timeouts (s), the measured proposal in SI #62:
     #  - candidate (trajectory in SI_CONTROL, DrivingCommand in VP_CONTROL):
     #    the VP output maximum gap is 627-682 ms measured on the CARLA rig,

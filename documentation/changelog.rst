@@ -11,8 +11,15 @@
 Changelog & Release Notes
 #########################
 
-Releases are listed newest-first. Unreleased work lives under
-:ref:`Unreleased <unreleased>` until it is tagged.
+Release notes are published with each release on the
+`GitHub Releases page <https://github.com/autowarefoundation/autoware-safety-island/releases>`_.
+They are generated from the titles of the pull requests merged since the
+previous release. Titles follow `Conventional Commits
+<https://www.conventionalcommits.org/>`_: ``!`` after the type marks a breaking
+change, and that pull request's description says how to migrate.
+
+This page is not updated any more. It keeps the notes written by hand for the
+releases up to v0.3.0.
 
 .. note::
 
@@ -20,18 +27,6 @@ Releases are listed newest-first. Unreleased work lives under
    and restructured as *Autoware Safety Island*. Legacy releases (v1.0,
    v2.0) from the previous project structure are preserved at the bottom of
    this page for historical reference.
-
-.. _unreleased:
-
-**********
-Unreleased
-**********
-
-- FreeRTOS POSIX: ``SI_DDS_INTERFACE`` is removed. The DDS interface is
-  CycloneDDS's own ``CYCLONEDDS_URI``, for example
-  ``CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>'``, which the runtime reads when it
-  opens its DDS session. The startup log no longer prints a
-  ``Network interface`` line.
 
 ******
 v0.3.0

@@ -71,21 +71,9 @@ public:
   virtual ~Controller() {}
 
 private:
-  void reset_data_flags()
-  {
-    has_accel_ = false;
-    has_steering_ = false;
-    has_odometry_ = false;
-    has_trajectory_ = false;
-    has_operation_mode_ = false;
-  }
-
-  double timeout_thr_sec_;
   // Initialized from node parameters in the ctor's member-init list; the
   // rclcpp::Node base (which owns declare_parameter) is constructed first.
   const StartupConfig startup_config_;
-
-  std::optional<LongitudinalOutput> longitudinal_output_{std::nullopt};
 
   std::shared_ptr<trajectory_follower::LongitudinalControllerBase> longitudinal_controller_;
   std::shared_ptr<trajectory_follower::LateralControllerBase> lateral_controller_;
@@ -121,7 +109,7 @@ private:
     is_local_mode_available: true,
     is_remote_mode_available: true
   */
-  OperationModeStateMsg current_operation_mode_ = {.mode = 1, .is_autoware_control_enabled = true, .is_in_transition = false, .is_stop_mode_available = true, .is_autonomous_mode_available = true, .is_local_mode_available = true, .is_remote_mode_available = true};
+  OperationModeStateMsg current_operation_mode_ = {.stamp = {}, .mode = 1, .is_autoware_control_enabled = true, .is_in_transition = false, .is_stop_mode_available = true, .is_autonomous_mode_available = true, .is_local_mode_available = true, .is_remote_mode_available = true};
 
   bool has_trajectory_ = false;
   bool has_odometry_ = false;
@@ -258,7 +246,6 @@ private:
   enum class LateralControllerMode {
     INVALID = 0,
     MPC = 1,
-    PURE_PURSUIT = 2,
   };
   enum class LongitudinalControllerMode {
     INVALID = 0,
@@ -276,9 +263,6 @@ private:
 
   //
   bool processData();
-
-  //
-  bool isTimeOut(const LongitudinalOutput & lon_out, const LateralOutput & lat_out);
 
   //
   LateralControllerMode getLateralControllerMode(const std::string & algorithm_name) const;

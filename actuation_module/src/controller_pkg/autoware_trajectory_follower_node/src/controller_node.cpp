@@ -41,6 +41,12 @@ using namespace common::logger;
 
 namespace autoware::motion::control::trajectory_follower_node
 {
+static_assert(
+  static_cast<uint8_t>(supervision::Decision::NORMAL) == common::can::kCanDecisionNormal &&
+  static_cast<uint8_t>(supervision::Decision::SI_STOP) == common::can::kCanDecisionSiStop &&
+  static_cast<uint8_t>(supervision::Decision::HOLD) == common::can::kCanDecisionHold,
+  "the CAN status frame carries supervision::Decision values unchanged");
+
 // RFC-0044 construct-with-handle ctor. The entry hands the executor-bound
 // handle post-`rclcpp::init_in`; `rclcpp::Node(handle, name)` creates the
 // node, then the body wires the subscriptions / publishers / timer + MPC/PID.
@@ -56,7 +62,6 @@ Controller::Controller(rclcpp::NodeHandle handle)
   }
 
   const double ctrl_period = declare_parameter<double>("ctrl_period", 0.15);  // TODO: Orignal autoware period is 0.03 30ms
-  timeout_thr_sec_ = declare_parameter<double>("timeout_thr_sec", 0.5);
 
   // -------------------------------------------------------------------
   // Supervision configuration (vp_si_control_contract): mode, per-source
@@ -735,25 +740,6 @@ bool Controller::processData()
   return is_ready;
 }
 
-bool Controller::isTimeOut(
-  const trajectory_follower::LongitudinalOutput & lon_out,
-  const trajectory_follower::LateralOutput & lat_out)
-{
-  // Stamp arithmetic, so the stamp clock: the follower stamped both outputs
-  // with Clock::now() this cycle. Not an input age (those are on the age
-  // clock, see the supervision checks in the control timer).
-  const auto now = Clock::now();
-  if ((now - Clock::toDouble(lat_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Lateral control command too old, control_cmd will not be published.");
-    return true;
-  }
-  if ((now - Clock::toDouble(lon_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Longitudinal control command too old, control_cmd will not be published.");
-    return true;
-  }
-  return false;
-}
-
 std::optional<trajectory_follower::InputData> Controller::createInputData()
 {
   if (!processData()) {
@@ -1004,9 +990,6 @@ void Controller::callbackTimerControl()
 
   log_debug("Controllers synced");
 
-  // TODO(Horibe): Think specification. This comes from the old implementation.
-  // if (isTimeOut(lon_out, lat_out)) return;
-
   // 8. publish through the gate. The former all-inputs staleness gate is
   // gone: it was refreshed by *any* input and declared "stale" with the
   // freshest sample as its metric, so the loss of one selected source
@@ -1021,10 +1004,6 @@ void Controller::callbackTimerControl()
     PROFILE_MS(cyc_t0, cyc_t_end));
 
   cycle_exit(common::diag::CycleOutcome::commanded);
-
-  // 9. Reset flags for next cycle
-  // TODO: Check if this is required, autoware version keeps publishing even there is no new data
-  // reset_data_flags();
 }
 
 void Controller::publishControlCommand(
@@ -1205,7 +1184,11 @@ void Controller::publishApprovedRequest(
   }
 
   if (common::can::output_mode_uses_can(output_mode_)) {
-    if (!can_output_ || !can_output_->send(legacy, output_mode_)) {
+    // CAN carries the decision and the fault id with the payload: a receiver
+    // that only sees CAN must be able to tell an SI_STOP from a NORMAL command.
+    const common::can::CommandSupervisionStatus can_supervision{
+      static_cast<uint8_t>(decision), supervision_.latched ? supervision_.fault_id : 0U};
+    if (!can_output_ || !can_output_->send(legacy, output_mode_, can_supervision)) {
       if (output_mode_ == common::can::ControlCommandOutputMode::CAN_ONLY) {
         log_error("Control command not sent over CAN in CAN_ONLY mode");
       } else {
