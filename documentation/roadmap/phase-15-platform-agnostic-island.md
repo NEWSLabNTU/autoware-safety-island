@@ -5,9 +5,9 @@ workarounds waiting on nano-ros; P12 done: the default build runs the
 released nano-ros 0.6.0-nros11. The work that needs nano-ros past nros11 (a
 main pin, the parameter workarounds' removal, P4) waits on branch
 `nano-ros-next` for nros12. nano-ros gaps filed as issues 4005-4018.
-On branch `nano-ros-next` nano-ros is pinned at main 3106e89f96 (2026-12-04,
-the dated nightly `nros-nightly-2026-12-03`) and the CLI is that nightly's
-prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-03`); there P4, P5 and P7 are done too, P6 for
+On branch `nano-ros-next` nano-ros is pinned at main f9328488ab (2026-12-05,
+the dated nightly `nros-nightly-2026-12-05`) and the CLI is that nightly's
+prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-05`); there P4, P5 and P7 are done too, P6 for
 the FVP images, P8, P10 but one console check (every lane runs the
 controller and the unit and loopback tests on `nros run --expect`; the vcan
 roundtrip and the FVP tap tunnel run in CI in a network namespace of their
@@ -44,7 +44,12 @@ controller_pkg's Zephyr `app` re-link; every other workaround was checked
 against it and stays: the FreeRTOS test entries' `asi_common` fallback
 (issue 2899's closure still misses `src/asi_tests/`) and the P3
 `declare_parameter()` defaults (issue 2901's fix was reverted for nros12)
-(see "Dropped on nano-ros-next (pin 3106e89f96)").
+(see "Dropped on nano-ros-next (pin 3106e89f96)"). Pin f9328488ab drops
+the FreeRTOS test entries' `asi_common` fallback: the census closure of a
+nested entry now scans the whole workspace `src/` (nano-ros issue 3011,
+#5487). The P3 `declare_parameter()` defaults are the last nano-ros
+workaround the branch carries (see "Dropped on nano-ros-next (pin
+f9328488ab)").
 
 Goal: leave the island with application code only. What still ties it to
 a platform after phase 14 moves to nano-ros (rclcpp API, platform, board
@@ -104,9 +109,18 @@ Related, not ours: 3761 (CAN FD E2E profile and a FlexCAN helper).
 
 ## Pin on nano-ros-next
 
-nano-ros main 3106e89f96 (2026-12-04), published as the dated nightly
-`nros-nightly-2026-12-03`: 241 commits past the nros12 cut 7b81934ce6.
-The branch went through a73e626748 (re-cut 4), c9cf98690d (re-cut 6) and
+nano-ros main f9328488ab (2026-12-05), published as the dated nightly
+`nros-nightly-2026-12-05`: 176 commits past 3106e89f96. It adds issue 3011
+(#5487: a nested entry's census and probe scan the whole workspace `src/`),
+#3109/#3110 (an installed SDK provisions the census host), issue 2957 (the
+configure hands its host the resolved board descriptor), #3111 (a run can
+report ready and keep the target running), issue 2978 (xrce-agent
+2.4.3-nros2) and the freertos-posix tick catching up with host time under
+load. The s32z270 west fragment is unchanged.
+
+Before that, nano-ros main 3106e89f96 (2026-12-04), published as the dated
+nightly `nros-nightly-2026-12-03`: 241 commits past the nros12 cut
+7b81934ce6. The branch went through a73e626748 (re-cut 4), c9cf98690d (re-cut 6) and
 af5d49be0f (release/nros12 head) since 0e4afce2fa; af5d49be0f is not an
 ancestor of this pin, but its four picks (#5244, #5273, #5295, #5316)
 have their main originals here. It adds phase-581 W9-W12 (hand-written
@@ -121,10 +135,11 @@ fix, and the CAN output tunnel test as an nros image booted by `nros run`.
 
 The CLI is the nightly's prebuilt one, not built from source:
 `actuation_module/nros-toolchain.toml` pins `version =
-"nightly-2026-12-03"`, the tag is `modules/nros`'s commit, so
+"nightly-2026-12-05"`, the tag is `modules/nros`'s commit, so
 `nros_cli_select` takes the release road and installs it with the pinned
-commit's `install.sh --version nightly-2026-12-03` (sha256-checked) into
-`$NROS_HOME/sdk/nros/nightly-2026-12-03`. Never the rolling `nros-nightly`
+commit's `install.sh --version nightly-2026-12-05` (sha256-checked) into
+`$NROS_HOME/sdk/nros/nightly-2026-12-05` (since pin 3106e89f96, then with
+`nightly-2026-12-03`). Never the rolling `nros-nightly`
 tag, whose assets change every night; nightlies are deleted after about 30
 days, after which the pin must move or build the source CLI
 (`NROS_DEV_CLI=1`). What this drops: the source build of the CLI, the
@@ -521,8 +536,8 @@ refusal: every double is a float literal, every integer an integer.
   so it builds the CLI and the launch resolver from `modules/nros` and logs
   `nros-cli: modules/nros is <sha>, not release nros-<v> (<tag sha>):
   building the source CLI`. Since pin 3106e89f96 the two agree here too:
-  `nros-toolchain.toml` pins the dated nightly `nightly-2026-12-03`, whose
-  tag `nros-nightly-2026-12-03` is the submodule's commit, so this branch
+  `nros-toolchain.toml` pins the dated nightly (now `nightly-2026-12-05`),
+  whose tag (`nros-nightly-2026-12-05`) is the submodule's commit, so this branch
   takes the release path (the prebuilt nightly), as `nano-ros` does with
   `0.6.0-nros11`. `NROS_DEV_CLI=1` forces source, `NROS_DEV_CLI=0` forces
   release. A pin that is no nightly's tag goes back to the source path.
@@ -816,6 +831,37 @@ Each fix is in the pin (`git merge-base --is-ancestor`). CI run 45769783165
   (`nros-stack-floor.py`, Python `RecursionError` in the walk's worker pool);
   the same build dir rebuilt clean, check included. Every fresh zephyr-s32z
   build since has done the same (see pin 1a638e9958).
+
+### Dropped on nano-ros-next (pin f9328488ab)
+
+Checked against nano-ros main f9328488ab with the prebuilt CLI
+`nightly-2026-12-05`. CI run 47494394004 (d12ccdb) green on all three lanes:
+FreeRTOS POSIX 18 min, FreeRTOS AN536 15 min, Zephyr FVP 38 min. On the
+POSIX lane `entity-census take` takes the census of both owned test
+entries (`fresh`), and the unit and loopback tests pass on `nros run`.
+
+- d12ccdb, `nros-sdk.lock`: `[source.freertos-kernel]` moves to
+  c365701264, the SDK's pin. nano-ros 514e22f31f moved the kernel to the
+  NEWSLabNTU/FreeRTOS-Kernel fork (V11.2.0 plus one commit: the POSIX
+  port's tick catches up with host time under load). Without it both
+  FreeRTOS lanes of run 47490062370 stopped after the build with "the
+  build finished, but it resolved off the pin set"; `nros update --source
+  freertos-kernel` wrote the one-line diff.
+
+- 2c56d62, `src/asi_tests/asi_unit_test` and `asi_dds_loopback_test`: the
+  `if(NOT TARGET asi_common) add_subdirectory(...)` fallback (I50, kept at
+  3106e89f96 above). nano-ros issue 3011 (#5487, 3281e4dfa4) makes
+  `probe_deps::workspace_deps` scan the whole workspace `src/` for a
+  nested entry, so the census host build of
+  `unit_test_bringup:freertos-posix` and
+  `dds_loopback_test_bringup:freertos-posix` finds
+  asi_common through the entry's package.xml `<depend>`.
+- Kept, P3: the C++ `declare_parameter()` defaults (issue 2901, behind
+  3020), as at 3106e89f96.
+- Kept, as at 3106e89f96: `nros_release_sources` (the installed SDK still
+  carries no zenoh-pico, mbedtls or Cyclone DDS source) and the other
+  non-nano-ros items listed there. Still open upstream: 2982, 3013, 2632 /
+  4015, 4006.
 
 ### Dropped on nano-ros-next (pin 3106e89f96)
 
