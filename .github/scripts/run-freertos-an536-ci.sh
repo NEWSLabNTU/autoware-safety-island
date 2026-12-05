@@ -95,9 +95,14 @@ echo "Phase 1b - nros configure --check"
 #     (10.0.2.2) to this host's loopback, so the demo responder serves it
 #     here. nano-ros resolves the source after the network is up, so the
 #     verdict line says `board`, the first cycle stamps absolute, and the
-#     sync line names source 3 (board).
+#     sync line names source 3 (board);
+#   - the board re-ask (nano-ros issue 2866, closing 0772): the responder
+#     steps its time by +1000 s 15 s after its first answer, and the island,
+#     re-asking its board hook every 2 s (clock.board_resync_interval_ms),
+#     says "Stamp clock moved: +1000 s" once its stamps follow.
 echo "Phase 2 - runtime smoke on QEMU (nros run)"
-python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 &
+python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 \
+    --step-seconds 1000 --step-after-seconds 15 &
 SNTP_PID=$!
 trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" run controller_bringup:an536 --timeout 90 \
@@ -112,7 +117,8 @@ trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
     --expect "Control command output mode: DDS_ONLY" \
     --expect "sched task priority set sched_task=\`control\`" \
     --expect "Supervision mode: si" \
-    --expect "Control is skipped since input data is not ready." )
+    --expect "Control is skipped since input data is not ready." \
+    --expect "Stamp clock moved: +1000 s" )
 kill "${SNTP_PID}" 2>/dev/null || true
 echo "AN536 smoke OK: R52 boot + lwIP + controller markers + control-loop spin"
 

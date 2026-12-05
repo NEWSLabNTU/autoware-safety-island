@@ -16,18 +16,25 @@
 // THE CONTRACT. nano-ros resolves the source lazily, on the first wall-clock
 // read from a running task. While nothing is latched it asks
 // `nros_board_wall_clock_ns` every 10 ms for up to clock.fallback_settle_ms;
-// the first `true` installs `board - monotonic` and latches it, and the hook
-// is never asked again. A window that runs out goes to clock.epoch_failure.
-// So the hook must be cheap and must not block: it answers from what the
-// SNTP task last published, and `false` until that task has an epoch.
+// the first `true` installs `board - monotonic` and latches it. A window that
+// runs out goes to clock.epoch_failure. With clock.board_resync_interval_ms
+// above 0 (nano-ros issue 2866) nano-ros asks again on that interval, from a
+// task of its own, and installs each answer. So the hook must be cheap and
+// must not block: it answers from what the SNTP task last published, and
+// `false` until that task has an epoch.
 //
 // THE TASK. The first ask starts it (nothing else here runs in an image that
 // does not select `board`, such as the test programs). It waits for lwIP's
 // default netif to be up, queries the image's gateway (the demo's
 // scripts/sntp-server.py on the tap host; QEMU's user network forwards it to
-// the host's loopback), and retries every second until it has an epoch. It
-// ends itself once it has one, or once nano-ros has stopped asking (the
-// window ran out), so it costs its 16 KiB stack only during boot.
+// the host's loopback), and retries every second until it has an epoch.
+// After that it queries again every ASI_SNTP_REQUERY_MS, so that a re-ask
+// installs the server's current time, not the boot answer carried forward on
+// the monotonic clock. It ends itself once nano-ros has stopped asking for
+// kAskedRecentlyNs: at boot, when the window ran out or the answer latched
+// with no re-ask configured, so it costs its 16 KiB stack only during boot;
+// with a re-ask interval it keeps running. A failed re-query keeps the last
+// answer.
 //
 // The jump that used to break Cyclone (a ~56-year step taken after the
 // participant existed: create_* failed with rmw_ret -100) cannot happen: the
@@ -60,20 +67,58 @@ namespace {
 #ifndef ASI_SNTP_SERVER_PORT
 #define ASI_SNTP_SERVER_PORT 12123
 #endif
+// How often the task re-queries once it has an epoch. Keep it at or below the
+// image's clock.board_resync_interval_ms, so each re-ask finds a fresh answer.
+#ifndef ASI_SNTP_REQUERY_MS
+#define ASI_SNTP_REQUERY_MS 2000
+#endif
 
 constexpr uint64_t kNsPerSec = 1000000000ULL;
 // Seconds between 1900-01-01 (NTP) and 1970-01-01 (Unix).
 constexpr uint64_t kNtpEpochOffset = 2208988800ULL;
-// How long the task keeps querying after the hook was last asked: nano-ros
-// asks every 10 ms while it waits, so a second of silence means it resolved.
-constexpr uint64_t kAskedRecentlyNs = kNsPerSec;
+// How long the task keeps querying after the hook was last asked. nano-ros
+// asks every 10 ms while it waits, and every clock.board_resync_interval_ms
+// after it latched; three re-query periods (and at least a second) of
+// silence mean it stopped asking.
+constexpr uint64_t kRequeryNs = static_cast<uint64_t>(ASI_SNTP_REQUERY_MS) * 1000000ULL;
+constexpr uint64_t kAskedRecentlyNs = 3 * kRequeryNs > kNsPerSec ? 3 * kRequeryNs : kNsPerSec;
 
-// Written by the task once, read by the hook. 64-bit stores are not atomic on
-// this 32-bit core: the hook reads `g_have_epoch` (release/acquire) before the
-// pair, which the task never writes again.
+// The last answer, written by the task, read by the hook. 64-bit stores are
+// not atomic on this 32-bit core and the task rewrites the pair on every
+// re-query, so it is a sequence lock: the writer makes `g_seq` odd, writes,
+// makes it even; a reader retries until it saw the same even value on both
+// sides. `g_have_epoch` turns true once, after the first pair.
+uint32_t g_seq = 0;
 uint64_t g_epoch_at_sync_ns = 0;
 uint64_t g_mono_at_sync_ns = 0;
 bool g_have_epoch = false;
+
+void publish_epoch(uint64_t epoch_ns, uint64_t mono_ns) {
+    const uint32_t seq = __atomic_load_n(&g_seq, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_seq, seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    g_epoch_at_sync_ns = epoch_ns;
+    g_mono_at_sync_ns = mono_ns;
+    __atomic_store_n(&g_seq, seq + 2, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_have_epoch, true, __ATOMIC_RELEASE);
+}
+
+void read_epoch(uint64_t* epoch_ns, uint64_t* mono_ns) {
+    for (;;) {
+        const uint32_t before = __atomic_load_n(&g_seq, __ATOMIC_ACQUIRE);
+        if ((before & 1U) == 0U) {
+            const uint64_t e = g_epoch_at_sync_ns;
+            const uint64_t m = g_mono_at_sync_ns;
+            __atomic_thread_fence(__ATOMIC_ACQUIRE);
+            if (__atomic_load_n(&g_seq, __ATOMIC_RELAXED) == before) {
+                *epoch_ns = e;
+                *mono_ns = m;
+                return;
+            }
+        }
+        taskYIELD();
+    }
+}
 // The monotonic instant of the last ask, for the task's exit.
 uint64_t g_last_ask_ns = 0;
 bool g_started = false;
@@ -162,22 +207,23 @@ void sync_task(void*) {
     sys_arch_netconn_sem_alloc();
 #endif
     for (;;) {
+        bool answered = false;
         const uint32_t addr = server_addr();
         if (addr != 0) {
             const uint64_t epoch_ns = sntp_query_once(addr);
             if (epoch_ns != 0) {
                 // Paired with the monotonic reading taken just after the
                 // reply, so the round trip is not folded into the offset.
-                g_epoch_at_sync_ns = epoch_ns;
-                g_mono_at_sync_ns = nros_platform_clock_ns();
-                __atomic_store_n(&g_have_epoch, true, __ATOMIC_RELEASE);
-                break;
+                publish_epoch(epoch_ns, nros_platform_clock_ns());
+                answered = true;
             }
         }
         if (!still_asked(nros_platform_clock_ns())) {
-            break;   // nano-ros resolved without us (the window ran out)
+            break;   // nano-ros stopped asking (resolved, or the window ran out)
         }
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        // Retry every second until the first answer, then re-query.
+        const bool have = __atomic_load_n(&g_have_epoch, __ATOMIC_ACQUIRE);
+        vTaskDelay(pdMS_TO_TICKS(have && answered ? ASI_SNTP_REQUERY_MS : 1000));
     }
 #if LWIP_NETCONN_SEM_PER_THREAD
     sys_arch_netconn_sem_free();
@@ -215,7 +261,9 @@ extern "C" bool nros_board_wall_clock_ns(uint64_t* out_ns) {
     if (out_ns == nullptr) {
         return false;
     }
-    *out_ns = g_epoch_at_sync_ns +
-              (now_mono > g_mono_at_sync_ns ? now_mono - g_mono_at_sync_ns : 0);
+    uint64_t epoch_ns = 0;
+    uint64_t mono_ns = 0;
+    read_epoch(&epoch_ns, &mono_ns);
+    *out_ns = epoch_ns + (now_mono > mono_ns ? now_mono - mono_ns : 0);
     return true;
 }

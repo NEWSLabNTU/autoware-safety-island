@@ -230,8 +230,14 @@ knobs.log.max_level = "info"
 #     0 and spends no window. The AN536 CI lane serves the responder on its
 #     user network's gateway; the s32z2 image is link-only, and its server is
 #     the deployment's to state (ASI_SNTP_SERVER_IP).
-# `board` is asked only until it answers, so these images do not re-sync
-# either; their epoch advances on the monotonic clock, like the Zephyr ones.
+#   - board_resync_interval_ms = 2000 (nano-ros issue 2866): after `board`
+#     latched, nano-ros asks the hook again every 2 s (guest time) and
+#     installs each answer, and the island's SNTP task re-queries every
+#     ASI_SNTP_REQUERY_MS (2 s), so a server that steps is followed within
+#     about two intervals. Without it `board` is asked only until it answers
+#     and the epoch advances on the monotonic clock alone. The AN536 lane
+#     steps its responder mid-run and expects the "Stamp clock moved" line
+#     (nano-ros issue 0772).
 
 # The FVP image: ARM FVP Base_RevC AEMv8-R, Zephyr, user-mode networking.
 [image.fvp]
@@ -468,6 +474,7 @@ knobs.executor.subscription_buffer_bytes = 65536
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000
 
 # phase-6 A2 -- the EMULATED Cortex-R52 lane (QEMU mps3-an536, nano-ros
 # phase-385). Same CPU and kernel port as [image.s32z2] above, but nothing
@@ -491,3 +498,4 @@ knobs.executor.subscription_buffer_bytes = 65536
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000
