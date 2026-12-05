@@ -163,12 +163,11 @@ NROS="${ROOT_DIR}/modules/nros"
 # The CLI is needed here first for the corrosion provisioning, which the
 # `nros configure` metadata probe uses; build.sh selects the same one.
 nros_cli_select
-nros_release_sources cyclonedds-src zenoh-pico mbedtls
-# Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
-# configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
-# workspace root so actuation_module/nros-sdk.lock governs the version.
-( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool corrosion )
+# The Zephyr module's Cyclone DDS source (the pinned fork, Zephyr patches
+# included) and corrosion (the CMake road's Rust bridge, nano-ros RFC-0104 D10)
+# for the images; zenoh for the test entries' census host. See nros_provision
+# in ci-helpers.sh.
+nros_provision fvp-aemv8r-smp:cyclonedds linux:cyclonedds linux:zenoh
 
 # nano-ros's Zephyr 3.7 patch set, applied to this west workspace (zephyr/ and
 # modules/lang/rust). Since nano-ros 0a4cfcc063 a Rust image refuses to

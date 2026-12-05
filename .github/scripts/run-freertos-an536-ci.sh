@@ -28,34 +28,22 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (CLI, launch-resolve, runners, FreeRTOS kernel, SDK tools)"
+echo "Phase 0 - nano-ros provisioning (CLI, the boards' toolchains and sources)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --source freertos-kernel )
-nros_release_sources zenoh-pico mbedtls
-
-# Corrosion is needed by every CMake-road lane (see run-freertos-posix-ci.sh).
+# The board plan brings, from the nano-ros SDK store, what a stock runner
+# lacks, so CI matches what a developer gets locally:
 #
-# Two tools this lane needs that a stock runner does not have, both from the
-# nano-ros SDK store so CI matches what a developer gets locally:
-#
-#   * QEMU >= 9.0 — mps3-an536 does not exist before it, and Ubuntu 22.04 ships
+#   * QEMU >= 9.0 -- mps3-an536 does not exist before it, and Ubuntu 22.04 ships
 #     6.2. The store's build is 11.0.0.
-#   * arm-none-eabi-gcc 13.2 — the system 10.3 REJECTS the entry codegen's C++
+#   * arm-none-eabi-gcc 13.2 -- the system 10.3 REJECTS the entry codegen's C++
 #     designated initializers, which fails deep in the build with an error that
 #     reads as a codegen bug rather than a toolchain-age one (the same trap
 #     build.sh's SDK-first PATH order exists to avoid).
-# One tool per call keeps the failure message naming the tool that failed
-# (`--tool` is repeatable since nano-ros phase-447, but one plan hides which).
+#   * the FreeRTOS kernel, lwIP, Cyclone DDS and corrosion.
 #
-# Run from actuation_module/ so the committed nros-sdk.lock there governs the
-# versions (the lock is the project's record; `nros update` moves it).
-for tool in qemu arm-none-eabi-gcc corrosion; do
-  ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool "${tool}" ) || {
-    echo "SDK provisioning failed for ${tool} — see the nros setup output above." >&2
-    exit 1
-  }
-done
+# Plus zenoh for the test entries' census host. See nros_provision in
+# ci-helpers.sh.
+nros_provision mps3-an536-freertos:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
 # install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.

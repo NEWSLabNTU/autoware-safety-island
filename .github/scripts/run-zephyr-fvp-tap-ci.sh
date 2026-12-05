@@ -51,7 +51,7 @@ ensure_fvp_available
 # The CLI the validation step selected (the pin's, or the prebuilt release);
 # the test reads it from NROS_CLI.
 nros_cli_select
-nros_release_sources cyclonedds-src
+nros_provision fvp-aemv8r-smp:cyclonedds
 export NROS_CLI
 
 echo "Zephyr FVP TAP UDP tunnel build (nros build ${CAN_TAP_IMAGE})"
