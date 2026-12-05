@@ -52,5 +52,5 @@
     reenable_window_s: 5.0
     lateral_controller_mode: mpc
     longitudinal_controller_mode: pid
-    ego_nearest_dist_threshold: 0.0
-    ego_nearest_yaw_threshold: 0.0
+    ego_nearest_dist_threshold: 3.0  # [m], upstream common.param.yaml
+    ego_nearest_yaw_threshold: 1.046  # [rad], upstream common.param.yaml
