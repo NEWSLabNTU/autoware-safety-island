@@ -3,9 +3,9 @@
  #
  # SPDX-License-Identifier: Apache-2.0
 
-#########################################
+##########################################
 nano-ros Workspace-Mode Migration (design)
-#########################################
+##########################################
 
 Design of record for moving ``actuation_module`` from the Phase 1
 single-fused-app shape onto nano-ros **workspace mode**. Tracked by
