@@ -400,7 +400,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 6497d01cbd819db55754e702123641f0f7fc1d1f
+      revision: 45ecb45e2a469f81ebf394842040abbe9b28473c
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
