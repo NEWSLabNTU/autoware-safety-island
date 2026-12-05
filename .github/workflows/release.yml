@@ -171,12 +171,11 @@ jobs:
       matrix:
         # One archive per architecture, named as `uname -m` prints it, so a
         # consumer picks its own with actuation_freertos-$(uname -m).tar.gz
-        # (upstream AWF #96). The pinned devcontainer is multi-arch.
+        # (upstream AWF #96). x86_64 only for now: the nano-ros pin set
+        # records the x86_64 host tools only (see build-ci.yml).
         include:
           - arch: x86_64
             runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
     container:
       # Pinned, so a tag always builds with the same toolchain. Move it to the
       # devcontainer-<sha> tag docker-build-push.yml published when .devcontainer changes.
@@ -267,12 +266,10 @@ jobs:
     strategy:
       matrix:
         image: ['ubuntu:22.04', 'ubuntu:24.04']
-        arch: [x86_64, aarch64]
+        arch: [x86_64]
         include:
           - arch: x86_64
             runner: ubuntu-24.04
-          - arch: aarch64
-            runner: ubuntu-24.04-arm
 
     steps:
       - name: Download FreeRTOS POSIX binary
