@@ -1,8 +1,8 @@
 # Branch nano-ros-next: the dated nano-ros nightly whose tag
-# (nros-nightly-2026-12-03 = 3106e89f96) is modules/nros, so
+# (nros-nightly-2026-12-05 = f9328488ab) is modules/nros, so
 # scripts/nros-cli.sh takes the prebuilt CLI, installed with that commit's
 # install.sh --version. Never the rolling `nros-nightly`: its assets are
 # replaced every night. Nightlies are deleted after about 30 days; past
 # that, build the source CLI (NROS_DEV_CLI=1) or move the pin.
 [toolchain]
-version = "nightly-2026-12-03"
+version = "nightly-2026-12-05"

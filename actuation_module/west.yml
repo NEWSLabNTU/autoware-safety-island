@@ -29,7 +29,17 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-04: 3106e89f96, the dated nightly nros-nightly-2026-12-03
+    # ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
+    # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
+    # census and probe scan the whole workspace src/, so the FreeRTOS test
+    # entries no longer add asi_common themselves), #3109/#3110 (an installed
+    # SDK provisions the census host), issue 2957 (the configure hands its
+    # host the resolved board descriptor), #3111 (a run can report ready and
+    # keep the target running), issue 2978 (xrce-agent 2.4.3-nros2) and the
+    # freertos-posix tick catching up with host time under load. The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-04: 3106e89f96, the dated nightly nros-nightly-2026-12-03
     # (241 commits past the nros12 cut 7b81934ce6; release/nros12's head
     # af5d49be0f is not its ancestor, but its four picks have their main
     # originals here). Adds phase-581 W9-W12 (hand-written zephyr/Kconfig
@@ -384,7 +394,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 3106e89f96aeeed7c2285757f53963c1aca1d08f
+      revision: f9328488ab02715a8c4de0c54620bec79ade23c1
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
