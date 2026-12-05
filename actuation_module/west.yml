@@ -29,7 +29,13 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
+    # WITNESS ONLY, 2026-12-05: 6497d01cbd, head of nano-ros PR 5558 (draft,
+    # branch fix/probe-seeds-per-key-2901-r2), 50 commits past f9328488ab:
+    # re-lands issue 2901's per-key launch-seed probe on main after issue
+    # 3020's has_parameter() fix (PR 5546). Branch asi-p5039-6497 only;
+    # not for landing. nros-toolchain.toml and nros-sdk.lock are unchanged.
+    #
+    # Before that, ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
     # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
     # census and probe scan the whole workspace src/, so the FreeRTOS test
     # entries no longer add asi_common themselves), #3109/#3110 (an installed
@@ -394,7 +400,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: f9328488ab02715a8c4de0c54620bec79ade23c1
+      revision: 6497d01cbd819db55754e702123641f0f7fc1d1f
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
