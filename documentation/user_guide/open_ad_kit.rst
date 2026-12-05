@@ -18,9 +18,10 @@ Release assets
 
 Every release from v0.2.0 on carries these assets, each listed in
 ``sha256sums.txt``. On the nano-ros branch the FreeRTOS POSIX runtime is
-published once per architecture, as an archive holding the binary and the
-CycloneDDS library it links; v0.2.0 and v0.3.0 publish a single amd64 binary
-named ``actuation_freertos``.
+published as a per-architecture archive holding the binary and the CycloneDDS
+library it links, for linux/amd64 only so far (the nano-ros pin set does not
+yet cover arm64 hosts); v0.2.0 and v0.3.0 publish a single amd64 binary named
+``actuation_freertos``.
 
 .. list-table::
    :widths: 30 70
@@ -28,9 +29,9 @@ named ``actuation_freertos``.
 
    * - Asset
      - Contents
-   * - ``actuation_freertos-x86_64.tar.gz``, ``actuation_freertos-aarch64.tar.gz``
-     - FreeRTOS POSIX runtime for linux/amd64 and linux/arm64, named as
-       ``uname -m`` prints the architecture: ``actuation_freertos`` and the
+   * - ``actuation_freertos-x86_64.tar.gz``
+     - FreeRTOS POSIX runtime for linux/amd64, named as ``uname -m`` prints
+       the architecture: ``actuation_freertos`` and the
        ``libddsc.so.0`` it loads. Domain 2, ``DDS_ONLY`` output,
        compile-time DDS interface ``lo``. Built in the 22.04-based
        devcontainer on each architecture's own runner; release CI runs each in

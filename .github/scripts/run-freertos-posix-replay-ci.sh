@@ -52,6 +52,13 @@ export ROS_DOMAIN_ID=0
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI='<CycloneDDS><Domain id="any"><General><Interfaces><NetworkInterface name="lo"/></Interfaces><AllowMulticast>false</AllowMulticast><MaxMessageSize>1400B</MaxMessageSize></General><Discovery><ParticipantIndex>auto</ParticipantIndex><MaxAutoParticipantIndex>60</MaxAutoParticipantIndex><Peers><Peer address="localhost"/></Peers></Discovery></Domain></CycloneDDS>'
 
+# The reference was recorded from Autoware's follower at a 0.15 s control
+# period (the bag's 150ms_0.db3: 213 commands in about 32 s). This controller
+# runs at its param file's ctrl_period (0.03 s), five commands per reference
+# one, so the check resamples its commands onto the 0.15 s grid before
+# comparing steering (measured 0.0065 rad mean difference, 2026-12-06).
+REFERENCE_PERIOD_S=0.15
+
 controller_pid=""
 recorder_pid=""
 cleanup() {
@@ -104,7 +111,7 @@ controller_pid=""
 if ! python3 "${ROOT_DIR}/.github/scripts/check-rosbag-replay.py" \
   "${commands_csv}" "${controller_log}" \
   "${ROSBAG_DIR}/test_control_cmd_outputs/autoware_original_control_cmd.yaml" \
-  "${bag_end_s}"; then
+  "${bag_end_s}" "${REFERENCE_PERIOD_S}"; then
   dump_log "${controller_log}"
   dump_log "${recorder_log}"
   exit 1
