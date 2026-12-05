@@ -337,7 +337,7 @@ bool MpcLateralController::isSteerConverged(const LateralMsg & cmd) const
   // wait for a while to propagate the trajectory shape to the output command when the trajectory
   // shape is changed.
   if (!m_has_received_first_trajectory || isTrajectoryShapeChanged()) {
-    log_info_throttle("MPC: trajectory shaped is changed");
+    RCLCPP_INFO_THROTTLE(logger_, *clock_, 3000, "MPC: trajectory shaped is changed");
     return false;
   }
 
