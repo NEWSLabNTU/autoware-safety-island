@@ -16,15 +16,12 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (CLI, launch-resolve, runners, FreeRTOS kernel)"
+echo "Phase 0 - nano-ros provisioning (CLI, the boards' toolchains and sources)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --source freertos-kernel )
-nros_release_sources zenoh-pico mbedtls
-# Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
-# configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
-# workspace root so actuation_module/nros-sdk.lock governs the version.
-( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool corrosion )
+# The FreeRTOS kernel, Cyclone DDS and corrosion (the CMake road's Rust
+# bridge, nano-ros RFC-0104 D10) for the images; zenoh for the test entries'
+# census host. See nros_provision in ci-helpers.sh.
+nros_provision freertos-posix:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
 # install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
