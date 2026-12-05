@@ -159,13 +159,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The release publishes the POSIX binary for both architectures, so
-          # both build and run here (upstream AWF #96). The devcontainer image
-          # is multi-arch; the amd64 job keeps the check name it always had.
+          # The amd64 job keeps the check name it always had.
+          # Upstream AWF #96 runs this lane on arm64 too. Not here yet: the
+          # nano-ros pin set (actuation_module/nros-sdk.lock) records one
+          # sha256 per host tool, the x86_64 dist's, so an arm64 host refuses
+          # it ("dependency drift from the pin set"). Add the arm64 row when
+          # nano-ros records a pin per host architecture.
           - name: FreeRTOS POSIX (nano-ros)
             runner: ubuntu-24.04
-          - name: FreeRTOS POSIX arm64 (nano-ros)
-            runner: ubuntu-24.04-arm
     container:
       image: ${{ inputs.devcontainer_image || 'ghcr.io/autowarefoundation/autoware-safety-island:devcontainer' }}
       # NET_ADMIN: the vcan roundtrip step makes vcan0 in this container's

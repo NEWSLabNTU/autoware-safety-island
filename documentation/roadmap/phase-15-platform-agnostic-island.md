@@ -2140,11 +2140,20 @@ valid. What each part became on the nano-ros side:
 - #77, rosbag replay CI: ported. `run-freertos-posix-replay-ci.sh` runs the
   Phase 1 `controller_bringup:freertos-posix` executable (the path its
   `nros build` reports) on the image's domain 0, as Phase 8 of the POSIX lane.
-- #96, arm64 POSIX: the POSIX lane runs on amd64 and arm64
-  (`ubuntu-24.04-arm`). The release ships one archive per architecture,
-  `actuation_freertos-<arch>.tar.gz`, holding the binary and its
-  `libddsc.so.0`: two copies of the library cannot sit side by side in the
-  release.
+  The reference was recorded at a 0.15 s control period (upstream's
+  ctrl_period default) and this controller runs at 0.03 s, so the checker
+  pairing by index failed (0.116 rad, run 47545942326); it now takes the
+  reference period and resamples the followed commands onto that grid by
+  arrival time. Measured: 1075 followed commands, 0.0065 rad mean steering
+  difference (upstream 0.005), with ego_nearest 3.0 m / 1.046 rad.
+- #96, arm64 POSIX: not yet. The arm64 lane ran (run 47545942326, job
+  145754456461) and `nros build` refused the pin set: `nros-sdk.lock` records
+  one sha256 per host tool (arm-none-eabi-gcc, qemu), the x86_64 dist's, and
+  the arm64 dists differ ("2 dependency drift(s) from the pin set"). The
+  matrix shape is kept, amd64 only, in build-ci.yml and release.yml; the
+  release ships `actuation_freertos-<arch>.tar.gz` (the binary and its
+  `libddsc.so.0`), so adding arm64 is one matrix row once nano-ros records
+  a pin per host architecture.
 - #99 (docs published per release, Sphinx warnings fatal), #85 (hardware
   requirements page): taken as is. The changelog page is frozen upstream
   (release notes come from PR titles), so the hand-written "Unreleased" entry
