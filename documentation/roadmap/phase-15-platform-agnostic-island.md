@@ -5,9 +5,9 @@ workarounds waiting on nano-ros; P12 done: the default build runs the
 released nano-ros 0.6.0-nros11. The work that needs nano-ros past nros11 (a
 main pin, the parameter workarounds' removal, P4) waits on branch
 `nano-ros-next` for nros12. nano-ros gaps filed as issues 4005-4018.
-On branch `nano-ros-next` nano-ros is pinned at main f9328488ab (2026-12-05,
-the dated nightly `nros-nightly-2026-12-05`) and the CLI is that nightly's
-prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-05`); there P4, P5 and P7 are done too, P6 for
+On branch `nano-ros-next` nano-ros is pinned at main 650d92fbb0 (2026-12-06,
+the dated nightly `nros-nightly-2026-12-06`) and the CLI is that nightly's
+prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-06`); there P4, P5 and P7 are done too, P6 for
 the FVP images, P8, P10 but one console check (every lane runs the
 controller and the unit and loopback tests on `nros run --expect`; the vcan
 roundtrip and the FVP tap tunnel run in CI in a network namespace of their
@@ -49,7 +49,9 @@ the FreeRTOS test entries' `asi_common` fallback: the census closure of a
 nested entry now scans the whole workspace `src/` (nano-ros issue 3011,
 #5487). The P3 `declare_parameter()` defaults are the last nano-ros
 workaround the branch carries (see "Dropped on nano-ros-next (pin
-f9328488ab)").
+f9328488ab)"). Pin 650d92fbb0 drops them: nano-ros issue 2901's per-key
+seeding (#5571) is in it, so `nano-ros-next` carries no nano-ros
+workaround (see "Dropped on nano-ros-next (pin 650d92fbb0)").
 
 Goal: leave the island with application code only. What still ties it to
 a platform after phase 14 moves to nano-ros (rclcpp API, platform, board
@@ -109,7 +111,14 @@ Related, not ours: 3761 (CAN FD E2E profile and a FlexCAN helper).
 
 ## Pin on nano-ros-next
 
-nano-ros main f9328488ab (2026-12-05), published as the dated nightly
+nano-ros main 650d92fbb0 (2026-12-06), published as the dated nightly
+`nros-nightly-2026-12-06`: 82 commits past f9328488ab. It adds issue 2901's
+per-key launch-seed probe (#5571, which re-lands #5039 after issue 3020's
+`has_parameter()` fix #5546) and the census host's fixed parameter store
+(#5569: d42552e859 had left it at the 32-slot fallback, which failed every
+lane of witness run 47532397506). The s32z270 west fragment is unchanged.
+
+Before that, nano-ros main f9328488ab (2026-12-05), published as the dated nightly
 `nros-nightly-2026-12-05`: 176 commits past 3106e89f96. It adds issue 3011
 (#5487: a nested entry's census and probe scan the whole workspace `src/`),
 #3109/#3110 (an installed SDK provisions the census host), issue 2957 (the
@@ -838,6 +847,36 @@ Each fix is in the pin (`git merge-base --is-ancestor`). CI run 45769783165
   the same build dir rebuilt clean, check included. Every fresh zephyr-s32z
   build since has done the same (see pin 1a638e9958).
 
+### Dropped on nano-ros-next (pin 650d92fbb0)
+
+Checked against nano-ros main 650d92fbb0 with the prebuilt CLI
+`nightly-2026-12-06`, no `nros-sdk.lock` change. CI run 47610756666
+(bb89176) green on all three lanes: POSIX job 145959667597 ("parameters:
+149 declared, 149 seeded, 6 param files"; rosbag replay 0.0067 rad), AN536
+145959667460, FVP 145959667662; every lane's controller boots "domain 2
+(baked)", and the census host counts 189 parameters for linux_entry. The
+pin alone (2a52ac6, run 47610415843) was green on POSIX and AN536; its FVP
+tap tunnel failed the SNTP re-sync check ("a stamp carried the old offset
+outside the step window"), which bb89176, on the same pin, passed.
+
+- bb89176, the P3 `declare_parameter()` defaults: 143 calls (142 names) in
+  `mpc_lateral_controller.cpp` (54), `pid_longitudinal_controller.cpp`
+  (60), `vehicle_info_utils.cpp` (10) and `controller_node.cpp` (19) now
+  state no default, as upstream Autoware's do; the values live only in
+  `controller_bringup/config/` and the launch args. The other declarations
+  of the 149 had none already (the `has_parameter() ? get : declare`
+  idiom for `ego_nearest_*`). Issue 2901's per-key seeding seeds every key
+  the two `/controller` models agree on; the three that differ
+  (`wheel_base`, `max_pitch_rad`, `min_pitch_rad`) are launch args of each
+  model. Upstream ASI main keeps its C++ defaults in `src/autoware/`, so a
+  merge of upstream main conflicts on those lines: keep ours.
+- Census: 187 -> 189 parameters for linux_entry since f9328488ab (witness
+  run 47561052601). The two added rows are `ego_nearest_dist_threshold` and
+  `ego_nearest_yaw_threshold`: on f9328488ab `has_parameter()` answered
+  true for their undeclared launch seeds, so nothing declared them; after
+  issue 3020's fix (#5546) the first caller does (dump runs 47566617280 and
+  47566614771).
+
 ### Dropped on nano-ros-next (pin f9328488ab)
 
 Checked against nano-ros main f9328488ab with the prebuilt CLI
@@ -1348,7 +1387,8 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
     (PR 4044), so the `has_parameter("control_output")` check and the CI
     lanes' "Safety Island parameters incomplete" refusal went at the pin
     move to ea94566e87.
-  - Waiting on nano-ros, interim in place:
+  - Waiting on nano-ros, interim in place (dropped at pin 650d92fbb0 on
+    `nano-ros-next`, see "Dropped on nano-ros-next (pin 650d92fbb0)"):
     - the C++ `declare_parameter()` defaults stay (same values as the files).
       The probe seeds launch values since nano-ros issue 2640 (in the pin),
       but only when every launch instance agrees, and the CARLA model
