@@ -144,7 +144,8 @@ private:
 
   // Per-source arrival-age timeouts (SI system clock; never message stamps —
   // the selected sources carry CARLA sim time, and the VP command carries the
-  // VP host clock). Defaults follow the measured proposal in SI #62:
+  // VP host clock). The values (trajectory_follower_node.param.yaml) follow the
+  // measured proposal in SI #62:
   //  - candidate (trajectory in SI_CONTROL, DrivingCommand in VP_CONTROL):
   //    1.0 s — the VP output maximum gap is 627–682 ms measured on the CARLA
   //    rig, so 0.5 s would false-trip;

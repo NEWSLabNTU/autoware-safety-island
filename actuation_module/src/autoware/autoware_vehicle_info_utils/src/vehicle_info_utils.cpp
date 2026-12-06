@@ -18,16 +18,16 @@ namespace autoware::vehicle_info_utils
 {
 VehicleInfoUtils::VehicleInfoUtils(AsiNode & node)
 {
-  const auto wheel_radius_m = node.declare_parameter<double>("wheel_radius", 0.39);
-  const auto wheel_width_m = node.declare_parameter<double>("wheel_width", 0.42);
-  const auto wheel_base_m = node.declare_parameter<double>("wheel_base", 2.74);
-  const auto wheel_tread_m = node.declare_parameter<double>("wheel_tread", 1.63);
-  const auto front_overhang_m = node.declare_parameter<double>("front_overhang", 1.0);
-  const auto rear_overhang_m = node.declare_parameter<double>("rear_overhang", 1.03);
-  const auto left_overhang_m = node.declare_parameter<double>("left_overhang", 0.1);
-  const auto right_overhang_m = node.declare_parameter<double>("right_overhang", 0.1);
-  const auto vehicle_height_m = node.declare_parameter<double>("vehicle_height", 2.5);
-  const auto max_steer_angle_rad = node.declare_parameter<double>("max_steer_angle", 0.70);
+  const auto wheel_radius_m = node.declare_parameter<double>("wheel_radius");
+  const auto wheel_width_m = node.declare_parameter<double>("wheel_width");
+  const auto wheel_base_m = node.declare_parameter<double>("wheel_base");
+  const auto wheel_tread_m = node.declare_parameter<double>("wheel_tread");
+  const auto front_overhang_m = node.declare_parameter<double>("front_overhang");
+  const auto rear_overhang_m = node.declare_parameter<double>("rear_overhang");
+  const auto left_overhang_m = node.declare_parameter<double>("left_overhang");
+  const auto right_overhang_m = node.declare_parameter<double>("right_overhang");
+  const auto vehicle_height_m = node.declare_parameter<double>("vehicle_height");
+  const auto max_steer_angle_rad = node.declare_parameter<double>("max_steer_angle");
 
   vehicle_info_ = createVehicleInfo(
     wheel_radius_m, wheel_width_m, wheel_base_m, wheel_tread_m, front_overhang_m, rear_overhang_m,
