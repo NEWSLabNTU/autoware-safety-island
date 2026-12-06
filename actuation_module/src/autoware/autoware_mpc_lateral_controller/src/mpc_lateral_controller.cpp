@@ -45,26 +45,26 @@ MpcLateralController::MpcLateralController(AsiNode & node)
   m_mpc->m_ctrl_period = node.get_parameter<double>("ctrl_period");
 
   auto & p_filt = m_trajectory_filtering_param;
-  p_filt.enable_path_smoothing = node.declare_parameter<bool>("enable_path_smoothing", false);
-  p_filt.path_filter_moving_ave_num = node.declare_parameter<int>("path_filter_moving_ave_num", 25);
-  p_filt.curvature_smoothing_num_traj = node.declare_parameter<int>("curvature_smoothing_num_traj", 15);
-  p_filt.curvature_smoothing_num_ref_steer = node.declare_parameter<int>("curvature_smoothing_num_ref_steer", 15);
-  p_filt.traj_resample_dist = node.declare_parameter<double>("traj_resample_dist", 0.1);
-  p_filt.extend_trajectory_for_end_yaw_control = node.declare_parameter<bool>("extend_trajectory_for_end_yaw_control", false);
+  p_filt.enable_path_smoothing = node.declare_parameter<bool>("enable_path_smoothing");
+  p_filt.path_filter_moving_ave_num = node.declare_parameter<int>("path_filter_moving_ave_num");
+  p_filt.curvature_smoothing_num_traj = node.declare_parameter<int>("curvature_smoothing_num_traj");
+  p_filt.curvature_smoothing_num_ref_steer = node.declare_parameter<int>("curvature_smoothing_num_ref_steer");
+  p_filt.traj_resample_dist = node.declare_parameter<double>("traj_resample_dist");
+  p_filt.extend_trajectory_for_end_yaw_control = node.declare_parameter<bool>("extend_trajectory_for_end_yaw_control");
 
-  m_mpc->m_admissible_position_error = node.declare_parameter<double>("admissible_position_error", 5.0);
-  m_mpc->m_admissible_yaw_error_rad = node.declare_parameter<double>("admissible_yaw_error_rad", 1.57);
-  m_mpc->m_use_steer_prediction = node.declare_parameter<bool>("use_steer_prediction", false);
-  m_mpc->m_param.steer_tau = node.declare_parameter<double>("vehicle_model_steer_tau", 0.27);
+  m_mpc->m_admissible_position_error = node.declare_parameter<double>("admissible_position_error");
+  m_mpc->m_admissible_yaw_error_rad = node.declare_parameter<double>("admissible_yaw_error_rad");
+  m_mpc->m_use_steer_prediction = node.declare_parameter<bool>("use_steer_prediction");
+  m_mpc->m_param.steer_tau = node.declare_parameter<double>("vehicle_model_steer_tau");
 
   /* stop state parameters */
-  m_stop_state_entry_ego_speed = node.declare_parameter<double>("stop_state_entry_ego_speed", 0.001);
-  m_stop_state_entry_target_speed = node.declare_parameter<double>("stop_state_entry_target_speed", 0.001);
-  m_converged_steer_rad = node.declare_parameter<double>("converged_steer_rad", 0.1);
-  m_keep_steer_control_until_converged = node.declare_parameter<bool>("keep_steer_control_until_converged", true);
-  m_new_traj_duration_time = node.declare_parameter<double>("new_traj_duration_time", 1.0);            // [s]
-  m_new_traj_end_dist = node.declare_parameter<double>("new_traj_end_dist", 0.3);                      // [m]
-  m_mpc_converged_threshold_rps = node.declare_parameter<double>("mpc_converged_threshold_rps", 0.01);  // [rad/s]
+  m_stop_state_entry_ego_speed = node.declare_parameter<double>("stop_state_entry_ego_speed");
+  m_stop_state_entry_target_speed = node.declare_parameter<double>("stop_state_entry_target_speed");
+  m_converged_steer_rad = node.declare_parameter<double>("converged_steer_rad");
+  m_keep_steer_control_until_converged = node.declare_parameter<bool>("keep_steer_control_until_converged");
+  m_new_traj_duration_time = node.declare_parameter<double>("new_traj_duration_time");            // [s]
+  m_new_traj_end_dist = node.declare_parameter<double>("new_traj_end_dist");                      // [m]
+  m_mpc_converged_threshold_rps = node.declare_parameter<double>("mpc_converged_threshold_rps");  // [rad/s]
 
   /* mpc parameters */
   const auto vehicle_info = autoware::vehicle_info_utils::VehicleInfoUtils(node).getVehicleInfo();
@@ -104,7 +104,7 @@ MpcLateralController::MpcLateralController(AsiNode & node)
 
   /* delay compensation */
   {
-    const double delay_tmp = node.declare_parameter<double>("input_delay", 0.0);
+    const double delay_tmp = node.declare_parameter<double>("input_delay");
     const double delay_step = std::round(delay_tmp / m_mpc->m_ctrl_period);
     m_mpc->m_param.input_delay = delay_step * m_mpc->m_ctrl_period;
     m_mpc->m_input_buffer = std::deque<double>(static_cast<size_t>(delay_step), 0.0);
@@ -112,13 +112,13 @@ MpcLateralController::MpcLateralController(AsiNode & node)
 
   /* steering offset compensation */
   enable_auto_steering_offset_removal_ =
-    node.declare_parameter<bool>("steering_offset.enable_auto_steering_offset_removal", false);
+    node.declare_parameter<bool>("steering_offset.enable_auto_steering_offset_removal");
   steering_offset_ = createSteerOffsetEstimator(wheelbase, node);
 
   /* initialize low-pass filter */
   {
-    const double steering_lpf_cutoff_hz = node.declare_parameter<double>("steering_lpf_cutoff_hz", 10.0);
-    const double error_deriv_lpf_cutoff_hz = node.declare_parameter<double>("error_deriv_lpf_cutoff_hz", 10.0);
+    const double steering_lpf_cutoff_hz = node.declare_parameter<double>("steering_lpf_cutoff_hz");
+    const double error_deriv_lpf_cutoff_hz = node.declare_parameter<double>("error_deriv_lpf_cutoff_hz");
     m_mpc->initializeLowPassFilters(steering_lpf_cutoff_hz, error_deriv_lpf_cutoff_hz);
   }
 
@@ -131,9 +131,9 @@ MpcLateralController::MpcLateralController(AsiNode & node)
   m_mpc->ego_nearest_dist_threshold = m_ego_nearest_dist_threshold;
   m_mpc->ego_nearest_yaw_threshold = m_ego_nearest_yaw_threshold;
 
-  m_mpc->m_use_delayed_initial_state = node.declare_parameter<bool>("use_delayed_initial_state", true);
+  m_mpc->m_use_delayed_initial_state = node.declare_parameter<bool>("use_delayed_initial_state");
 
-  m_mpc->m_publish_debug_trajectories = node.declare_parameter<bool>("publish_debug_trajectories", false);
+  m_mpc->m_publish_debug_trajectories = node.declare_parameter<bool>("publish_debug_trajectories");
 
   // m_pub_predicted_traj = node.create_publisher<TrajectoryMsg>("~/output/predicted_trajectory", &autoware_planning_msgs_msg_Trajectory_desc);
   // m_pub_steer_offset = node.create_publisher<Float32StampedMsg>("~/output/estimated_steer_offset", &tier4_debug_msgs_msg_Float32Stamped_desc);
@@ -152,7 +152,7 @@ std::shared_ptr<VehicleModelInterface> MpcLateralController::createVehicleModel(
 {
   std::shared_ptr<VehicleModelInterface> vehicle_model_ptr;
 
-  const std::string vehicle_model_type = node.declare_parameter<std::string>("vehicle_model_type", "kinematics");
+  const std::string vehicle_model_type = node.declare_parameter<std::string>("vehicle_model_type");
 
   if (vehicle_model_type == "kinematics") {
     vehicle_model_ptr = std::make_shared<KinematicsBicycleModel>(wheelbase, steer_lim, steer_tau);
@@ -188,7 +188,7 @@ std::shared_ptr<QPSolverInterface> MpcLateralController::createQPSolverInterface
 {
   std::shared_ptr<QPSolverInterface> qpsolver_ptr;
 
-  const std::string qp_solver_type = node.declare_parameter<std::string>("qp_solver_type", "unconstraint_fast");
+  const std::string qp_solver_type = node.declare_parameter<std::string>("qp_solver_type");
 
   if (qp_solver_type == "unconstraint_fast") {
     qpsolver_ptr = std::make_shared<QPSolverEigenLeastSquareLLT>();
@@ -203,10 +203,10 @@ std::shared_ptr<SteeringOffsetEstimator> MpcLateralController::createSteerOffset
   const double wheelbase, AsiNode & node)
 {
   const std::string ns = "steering_offset.";
-  const auto vel_thres = node.declare_parameter<double>(ns + "update_vel_threshold", 5.56);
-  const auto steer_thres = node.declare_parameter<double>(ns + "update_steer_threshold", 0.035);
-  const auto limit = node.declare_parameter<double>(ns + "steering_offset_limit", 0.02);
-  const auto num = node.declare_parameter<int>(ns + "average_num", 1000);
+  const auto vel_thres = node.declare_parameter<double>(ns + "update_vel_threshold");
+  const auto steer_thres = node.declare_parameter<double>(ns + "update_steer_threshold");
+  const auto limit = node.declare_parameter<double>(ns + "steering_offset_limit");
+  const auto num = node.declare_parameter<int>(ns + "average_num");
   steering_offset_ =
     std::make_shared<SteeringOffsetEstimator>(wheelbase, num, vel_thres, steer_thres, limit);
   return steering_offset_;
@@ -596,38 +596,38 @@ bool MpcLateralController::isMpcConverged()
 
 void MpcLateralController::declareMPCparameters(AsiNode & node)
 {
-  m_mpc->m_param.prediction_horizon = node.declare_parameter<int>("mpc_prediction_horizon", 50);
-  m_mpc->m_param.prediction_dt = node.declare_parameter<double>("mpc_prediction_dt", 0.1);
+  m_mpc->m_param.prediction_horizon = node.declare_parameter<int>("mpc_prediction_horizon");
+  m_mpc->m_param.prediction_dt = node.declare_parameter<double>("mpc_prediction_dt");
 
   // const auto dp = [&](const auto & param) { return node.declare_parameter<double>(param); };
 
   auto & nw = m_mpc->m_param.nominal_weight;
-  nw.lat_error = node.declare_parameter<double>("mpc_weight_lat_error", 1.0);
-  nw.heading_error = node.declare_parameter<double>("mpc_weight_heading_error", 0.0);
-  nw.heading_error_squared_vel = node.declare_parameter<double>("mpc_weight_heading_error_squared_vel", 0.3);
-  nw.steering_input = node.declare_parameter<double>("mpc_weight_steering_input", 1.0);
-  nw.steering_input_squared_vel = node.declare_parameter<double>("mpc_weight_steering_input_squared_vel", 0.25);
-  nw.lat_jerk = node.declare_parameter<double>("mpc_weight_lat_jerk", 0.1);
-  nw.steer_rate = node.declare_parameter<double>("mpc_weight_steer_rate", 0.0);
-  nw.steer_acc = node.declare_parameter<double>("mpc_weight_steer_acc", 0.000001);
-  nw.terminal_lat_error = node.declare_parameter<double>("mpc_weight_terminal_lat_error", 1.0);
-  nw.terminal_heading_error = node.declare_parameter<double>("mpc_weight_terminal_heading_error", 0.1);
+  nw.lat_error = node.declare_parameter<double>("mpc_weight_lat_error");
+  nw.heading_error = node.declare_parameter<double>("mpc_weight_heading_error");
+  nw.heading_error_squared_vel = node.declare_parameter<double>("mpc_weight_heading_error_squared_vel");
+  nw.steering_input = node.declare_parameter<double>("mpc_weight_steering_input");
+  nw.steering_input_squared_vel = node.declare_parameter<double>("mpc_weight_steering_input_squared_vel");
+  nw.lat_jerk = node.declare_parameter<double>("mpc_weight_lat_jerk");
+  nw.steer_rate = node.declare_parameter<double>("mpc_weight_steer_rate");
+  nw.steer_acc = node.declare_parameter<double>("mpc_weight_steer_acc");
+  nw.terminal_lat_error = node.declare_parameter<double>("mpc_weight_terminal_lat_error");
+  nw.terminal_heading_error = node.declare_parameter<double>("mpc_weight_terminal_heading_error");
 
   auto & lcw = m_mpc->m_param.low_curvature_weight;
-  lcw.lat_error = node.declare_parameter<double>("mpc_low_curvature_weight_lat_error", 0.1);
-  lcw.heading_error = node.declare_parameter<double>("mpc_low_curvature_weight_heading_error", 0.0);
-  lcw.heading_error_squared_vel = node.declare_parameter<double>("mpc_low_curvature_weight_heading_error_squared_vel", 0.3);
-  lcw.steering_input = node.declare_parameter<double>("mpc_low_curvature_weight_steering_input", 1.0);
-  lcw.steering_input_squared_vel = node.declare_parameter<double>("mpc_low_curvature_weight_steering_input_squared_vel", 0.25);
-  lcw.lat_jerk = node.declare_parameter<double>("mpc_low_curvature_weight_lat_jerk", 0.0);
-  lcw.steer_rate = node.declare_parameter<double>("mpc_low_curvature_weight_steer_rate", 0.0);
-  lcw.steer_acc = node.declare_parameter<double>("mpc_low_curvature_weight_steer_acc", 0.000001);
-  m_mpc->m_param.low_curvature_thresh_curvature = node.declare_parameter<double>("mpc_low_curvature_thresh_curvature", 0.0);
+  lcw.lat_error = node.declare_parameter<double>("mpc_low_curvature_weight_lat_error");
+  lcw.heading_error = node.declare_parameter<double>("mpc_low_curvature_weight_heading_error");
+  lcw.heading_error_squared_vel = node.declare_parameter<double>("mpc_low_curvature_weight_heading_error_squared_vel");
+  lcw.steering_input = node.declare_parameter<double>("mpc_low_curvature_weight_steering_input");
+  lcw.steering_input_squared_vel = node.declare_parameter<double>("mpc_low_curvature_weight_steering_input_squared_vel");
+  lcw.lat_jerk = node.declare_parameter<double>("mpc_low_curvature_weight_lat_jerk");
+  lcw.steer_rate = node.declare_parameter<double>("mpc_low_curvature_weight_steer_rate");
+  lcw.steer_acc = node.declare_parameter<double>("mpc_low_curvature_weight_steer_acc");
+  m_mpc->m_param.low_curvature_thresh_curvature = node.declare_parameter<double>("mpc_low_curvature_thresh_curvature");
 
-  m_mpc->m_param.zero_ff_steer_deg = node.declare_parameter<double>("mpc_zero_ff_steer_deg", 0.5);
-  m_mpc->m_param.acceleration_limit = node.declare_parameter<double>("mpc_acceleration_limit", 2.0);
-  m_mpc->m_param.velocity_time_constant = node.declare_parameter<double>("mpc_velocity_time_constant", 0.3);
-  m_mpc->m_param.min_prediction_length = node.declare_parameter<double>("mpc_min_prediction_length", 5.0);
+  m_mpc->m_param.zero_ff_steer_deg = node.declare_parameter<double>("mpc_zero_ff_steer_deg");
+  m_mpc->m_param.acceleration_limit = node.declare_parameter<double>("mpc_acceleration_limit");
+  m_mpc->m_param.velocity_time_constant = node.declare_parameter<double>("mpc_velocity_time_constant");
+  m_mpc->m_param.min_prediction_length = node.declare_parameter<double>("mpc_min_prediction_length");
 }
 
 bool MpcLateralController::isTrajectoryShapeChanged() const

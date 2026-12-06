@@ -61,33 +61,34 @@ Controller::Controller(rclcpp::NodeHandle handle)
     log_info("Safety Island startup: build default (supervision_mode/trajectory_source unset)");
   }
 
-  const double ctrl_period = declare_parameter<double>("ctrl_period", 0.15);  // TODO: Orignal autoware period is 0.03 30ms
+  const double ctrl_period = declare_parameter<double>("ctrl_period");  // TODO: Orignal autoware period is 0.03 30ms
 
   // -------------------------------------------------------------------
   // Supervision configuration (vp_si_control_contract): mode, per-source
   // arrival-age timeouts, actuation sanity bounds and the SI_STOP demand.
-  // Defaults are the measured proposal in SI #62 (see controller_node.hpp).
+  // Values: config/trajectory_follower_node.param.yaml, the measured
+  // proposal in SI #62 (see controller_node.hpp).
   supervision_mode_ = config.mode == StartupConfig::Mode::VP_CONTROL ?
     supervision::Mode::VP_CONTROL : supervision::Mode::SI_CONTROL;
   source_timeout_candidate_ = declare_parameter<double>(
-    "source_timeout_candidate_s", source_timeout_candidate_);
+    "source_timeout_candidate_s");
   source_timeout_ego_ = declare_parameter<double>(
-    "source_timeout_ego_s", source_timeout_ego_);
+    "source_timeout_ego_s");
   source_timeout_steering_ = declare_parameter<double>(
-    "source_timeout_steering_s", source_timeout_steering_);
+    "source_timeout_steering_s");
   source_timeout_opmode_ = declare_parameter<double>(
-    "source_timeout_opmode_s", source_timeout_opmode_);
+    "source_timeout_opmode_s");
   source_timeout_heartbeat_ = declare_parameter<double>(
-    "source_timeout_heartbeat_s", source_timeout_heartbeat_);
+    "source_timeout_heartbeat_s");
   max_steering_rad_ = declare_parameter<double>(
-    "max_steering_rad", max_steering_rad_);
+    "max_steering_rad");
   max_abs_accel_mps2_ = declare_parameter<double>(
-    "max_abs_accel_mps2", max_abs_accel_mps2_);
+    "max_abs_accel_mps2");
   max_abs_velocity_mps_ = declare_parameter<double>(
-    "max_abs_velocity_mps", max_abs_velocity_mps_);
+    "max_abs_velocity_mps");
   stop_decel_mps2_ = static_cast<float>(declare_parameter<double>(
-    "stop_decel_mps2", stop_decel_mps2_));
-  reenable_window_s_ = declare_parameter<double>("reenable_window_s", reenable_window_s_);
+    "stop_decel_mps2"));
+  reenable_window_s_ = declare_parameter<double>("reenable_window_s");
   // Same node parameters the MPC reads (declare_parameter returns an existing
   // value), so this is the steering limit the follower saturates at.
   follower_max_steer_rad_ =
@@ -120,7 +121,7 @@ Controller::Controller(rclcpp::NodeHandle handle)
   // and before the first spin, so a reading here would be boot-relative.
 
   const auto lateral_controller_mode =
-    getLateralControllerMode(declare_parameter<std::string>("lateral_controller_mode", "mpc"));
+    getLateralControllerMode(declare_parameter<std::string>("lateral_controller_mode"));
   log_debug("Lateral controller mode: %d", lateral_controller_mode);
   switch (lateral_controller_mode) {
     case LateralControllerMode::MPC: {
@@ -134,7 +135,7 @@ Controller::Controller(rclcpp::NodeHandle handle)
   }
 
   const auto longitudinal_controller_mode =
-    getLongitudinalControllerMode(declare_parameter<std::string>("longitudinal_controller_mode", "pid"));
+    getLongitudinalControllerMode(declare_parameter<std::string>("longitudinal_controller_mode"));
   log_debug("Longitudinal controller mode: %d", longitudinal_controller_mode);
   switch (longitudinal_controller_mode) {
     case LongitudinalControllerMode::PID: {
@@ -216,8 +217,7 @@ Controller::Controller(rclcpp::NodeHandle handle)
   // the launch arg's default when unseeded/unknown.
   {
     const std::string mode_str = declare_parameter<std::string>(
-      "control_output", common::can::output_mode_name(
-                          common::can::default_control_command_output_mode()));
+      "control_output");
     output_mode_ = common::can::output_mode_from_name(
       mode_str.c_str(), common::can::default_control_command_output_mode());
   }
@@ -226,7 +226,7 @@ Controller::Controller(rclcpp::NodeHandle handle)
   // command; fd: the one CAN-FD frame), the `can_format` launch arg; the
   // device is the image's ([image.<id>.can] device on a host board,
   // devicetree on Zephyr). Declared in every mode, so the census counts it.
-  const std::string can_format = declare_parameter<std::string>("can_format", "classic");
+  const std::string can_format = declare_parameter<std::string>("can_format");
   const bool can_want_fd = can_format == "fd";
   if (!can_want_fd && can_format != "classic") {
     log_error("can_format must be \"classic\" or \"fd\", got \"%s\"", can_format.c_str());
@@ -281,11 +281,11 @@ StartupConfig Controller::startupConfigFromParameters()
   // environment (embedded targets have none). An empty string means "unset",
   // so both-unset still selects the build default and a half-set pair or an
   // invalid value is still fatal -- fromValues() owns those rules.
-  const std::string mode = declare_parameter<std::string>("supervision_mode", "");
-  const std::string source = declare_parameter<std::string>("trajectory_source", "");
-  const std::string legacy = declare_parameter<std::string>("legacy_control_cmd", "");
+  const std::string mode = declare_parameter<std::string>("supervision_mode");
+  const std::string source = declare_parameter<std::string>("trajectory_source");
+  const std::string legacy = declare_parameter<std::string>("legacy_control_cmd");
   const std::string durability =
-    declare_parameter<std::string>("operation_mode_durability", "");
+    declare_parameter<std::string>("operation_mode_durability");
   auto opt = [](const std::string & v) { return v.empty() ? nullptr : v.c_str(); };
   try {
     return StartupConfig::fromValues(

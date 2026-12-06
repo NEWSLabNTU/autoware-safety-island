@@ -15,7 +15,8 @@ name           = "controller_bringup"
 # Phase 4 (issue 0745): launch-param seeding rides the param-services
 # capability (the parameter store lives behind it); this also registers
 # the runtime get/set surface. Without it the entry cannot seed
-# ctrl_period/control_output and the node runs on compiled defaults.
+# ctrl_period/control_output, and the node, whose declarations state no
+# default, cannot be constructed.
 features       = ["param_services"]
 # ASI runs Cyclone DDS on Zephyr (Phase 1 runtime). An [image.<id>] row
 # may override per target; this is the system default.
