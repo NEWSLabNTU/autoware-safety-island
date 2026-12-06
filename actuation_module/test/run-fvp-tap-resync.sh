@@ -181,19 +181,26 @@ for pat in (r"nros: SNTP re-sync[^\n]*", r"nros: wall clock from[^\n]*",
 if f"nros: SNTP re-sync every {int(interval_s * 1000)} ms" not in console:
     fails.append("no 'nros: SNTP re-sync every' line in the console")
 
-answers, step_at = [], None
+# Each answer line names the offset it served, so an answer is "after the
+# step" by that offset, not by its time: the server checks for its step at
+# the top of its loop, right after logging an answer, and the two lines can
+# carry the same millisecond (run 47610415843: the last 0-offset answer and
+# the step both at ...684.737, which a time comparison counted as the first
+# post-step answer and closed the step window 2 s before the real one).
+answers, served, step_at = [], [], None
 for line in open(sntp_log, encoding="utf-8"):
-    m = re.search(r"answered \S+ at host time ([0-9.]+)", line)
+    m = re.search(r"answered \S+ at host time ([0-9.]+), offset ([-+0-9.]+) s", line)
     if m:
         answers.append(float(m.group(1)))
+        served.append(float(m.group(2)))
     m = re.search(r"stepped \S+ s .* at host time ([0-9.]+)", line)
     if m:
         step_at = float(m.group(1))
 if step_at is None:
     fails.append("the server never stepped (the island never answered?)")
     step_at = float("inf")
-before = [a for a in answers if a < step_at]
-after = [a for a in answers if a >= step_at]
+before = [a for a, o in zip(answers, served) if o == 0.0]
+after = [a for a, o in zip(answers, served) if o != 0.0]
 gaps = [b - a for a, b in zip(answers, answers[1:])]
 print(f"server: {len(answers)} answers, {len(before)} before the step, "
       f"{len(after)} after; host-time gaps between answers: "
