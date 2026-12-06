@@ -303,6 +303,9 @@ jobs:
               exit 1
             fi
             grep -Fq "Actuation Safety Island is Live" run.log
+            # The release contract (open_ad_kit.rst) runs the island on domain 2
+            # with no ROS_DOMAIN_ID set, so the baked domain must be 2.
+            grep -Fq "boot config: domain 2 (baked)" run.log
             grep -Eq "Waiting for .* data" run.log
           done
 

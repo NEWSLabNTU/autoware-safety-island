@@ -20,9 +20,13 @@ features       = ["param_services"]
 # ASI runs Cyclone DDS on Zephyr (Phase 1 runtime). An [image.<id>] row
 # may override per target; this is the system default.
 rmw            = "cyclonedds"
-# Default ROS_DOMAIN_ID. Embedded targets (FVP/Zephyr) BAKE this at build
-# time (compile-time domain — see nano-ros CLAUDE.md "Domain ID").
-domain_id      = 0
+# Default ROS_DOMAIN_ID: 2, the island's side of the demo stack (Autoware on
+# 1, the island on 2, `domain_bridge` between them), as upstream's Kconfig
+# DDS_DOMAIN_ID and FreeRTOS CONFIG_DDS_DOMAIN_ID default. Embedded targets
+# bake it at build time (see nano-ros CLAUDE.md "Domain ID"); the hosted
+# freertos-posix image bakes it too, and $ROS_DOMAIN_ID overrides it there at
+# run time.
+domain_id      = 2
 # Picked when the caller does not pass --launch / a `:<file>` suffix, and the
 # launch file of every image below (none states its own).
 default_launch = "system.launch.xml"
