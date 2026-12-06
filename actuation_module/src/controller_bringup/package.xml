@@ -23,7 +23,7 @@
   <description>
     Bringup pkg for the ASI controller system — declarative launch
     topology (system.toml + launch/system.launch.xml) that names the
-    controller node, selects the cyclonedds RMW on domain 0, and remaps
+    controller node, selects the cyclonedds RMW on domain 2, and remaps
     its 5 subscription / 3 publisher topics. The remap entries are the
     override points; defaults preserve Phase-1 behaviour.
   </description>

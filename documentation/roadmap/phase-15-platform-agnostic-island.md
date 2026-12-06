@@ -2301,7 +2301,8 @@ valid. What each part became on the nano-ros side:
   too, since check-param-seeds.py refuses a seed nothing declares.
 - #77, rosbag replay CI: ported. `run-freertos-posix-replay-ci.sh` runs the
   Phase 1 `controller_bringup:freertos-posix` executable (the path its
-  `nros build` reports) on the image's domain 0, as Phase 8 of the POSIX lane.
+  `nros build` reports) on the image's domain (2 since 2026-12-06, below), as
+  Phase 8 of the POSIX lane.
   The reference was recorded at a 0.15 s control period (upstream's
   ctrl_period default) and this controller runs at 0.03 s, so the checker
   pairing by index failed (0.116 rad, run 47545942326); it now takes the
@@ -2332,6 +2333,20 @@ valid. What each part became on the nano-ros side:
   default and no launch value seeded them, so the MPC and PID nearest-index
   search ran with 0 m / 0 rad soft limits. P3 had kept 0.0 so as not to
   change behaviour. Not yet measured on CARLA.
+- Fixed 2026-12-06: the island's DDS domain is 2 again on every
+  controller_bringup image. Upstream bakes 2 everywhere (Kconfig
+  `DDS_DOMAIN_ID` default 2, FreeRTOS `CONFIG_DDS_DOMAIN_ID` 2), and the
+  release contract (open_ad_kit.rst, freertos_posix.rst, the bridge config)
+  runs the island on 2. Our system.toml default was 0, with only the tap
+  images and an536 stating 2. So the released freertos-posix binary booted
+  on domain 0 ("boot config: domain 0 (baked)"), and the docs' run lines set
+  no ROS_DOMAIN_ID, which left the bridge talking to nobody. The s32z and
+  s32z2 images (no runtime override on hardware) had the same gap.
+  scripts/run-posix-demo.sh only worked because it exports ROS_DOMAIN_ID=2,
+  which overrides the baked value on a hosted board. The system.toml default
+  is now 2; the replay CI uses 2; release.yml's smoke test requires
+  "boot config: domain 2 (baked)". The test bringups (unit, dds_loopback,
+  can_output) keep their own domain 0.
 
 ## To confirm: results (2026-11-16, nano-ros 5b9e8844a4)
 
