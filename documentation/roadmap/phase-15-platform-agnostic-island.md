@@ -857,7 +857,14 @@ Checked against nano-ros main 650d92fbb0 with the prebuilt CLI
 (baked)", and the census host counts 189 parameters for linux_entry. The
 pin alone (2a52ac6, run 47610415843) was green on POSIX and AN536; its FVP
 tap tunnel failed the SNTP re-sync check ("a stamp carried the old offset
-outside the step window"), which bb89176, on the same pin, passed.
+outside the step window"), green on rerun. The check's own fault, fixed
+after: scripts/sntp-server.py logged its step in the same millisecond as
+its last 0-offset answer (...684.737), run-fvp-tap-resync.sh took that
+answer for the first post-step one (`a >= step_at`) and closed the step
+window at +2.0 s, before the real first post-step answer (+2.17 s; nano-ros
+applied it 0.02 s later). The checker now tells the answers apart by the
+offset each answer line names; on that run's artifacts it reports the
+first post-step answer at +2.17 s and passes.
 
 - bb89176, the P3 `declare_parameter()` defaults: 143 calls (142 names) in
   `mpc_lateral_controller.cpp` (54), `pid_longitudinal_controller.cpp`
