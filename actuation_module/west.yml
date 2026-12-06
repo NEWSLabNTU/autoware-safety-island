@@ -29,7 +29,15 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
+    # ON main, 2026-12-06: 650d92fbb0, the dated nightly nros-nightly-2026-12-06
+    # (82 commits past f9328488ab). Adds issue 2901's per-key launch-seed
+    # probe (#5571, re-landing #5039 after issue 3020's has_parameter() fix
+    # #5546), so the CARLA image's three differing args no longer stop every
+    # launch value from seeding, and the census host's fixed parameter store
+    # (#5569, after d42552e859 left it at the 32-slot fallback). The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
     # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
     # census and probe scan the whole workspace src/, so the FreeRTOS test
     # entries no longer add asi_common themselves), #3109/#3110 (an installed
@@ -394,7 +402,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: f9328488ab02715a8c4de0c54620bec79ade23c1
+      revision: 650d92fbb06e3b3e08925ae09b5782af44c3c6c2
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
