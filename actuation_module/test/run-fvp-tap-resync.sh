@@ -39,7 +39,8 @@
 #     behind and the first gap is paced on the guest's own time (no rate is
 #     known yet): measured 1.1-1.35 s stale until an answer 2.4-3.1 s of host
 #     time after boot (nros12 candidate B57, ASI runs 46395883685 and
-#     46418338492; nano-ros issue 3013). The summary reports the boot
+#     46418338492; nano-ros issue 3155, the boot exchange is not
+#     delay-compensated; see also 3013). The summary reports the boot
 #     window's ages; they do not fail the check;
 #   - outside those two windows no stamp is stale: no age above
 #     RESYNC_MAX_STALE_S (default 1 s);
@@ -235,7 +236,8 @@ def describe(name, ages):
 # The boot window: from the first stamp until the first re-sync answer (the
 # server's second answer; its first is the boot exchange) plus the settle
 # time. B57: a slow guest's boot epoch is already behind, and its first gap is
-# paced on the guest's own time, so the stamps there are reported, not graded.
+# paced on the guest's own time, so the stamps there are reported, not graded
+# (nano-ros issue 3155).
 boot_resync = answers[1] if len(answers) > 1 else float("inf")
 boot_end = min(boot_resync + settle, step_at)
 boot = [a for r, _, a in rows if r < boot_end]
