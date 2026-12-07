@@ -9,6 +9,9 @@
 # so the same image shape that will one day be flashed to silicon is executed on
 # every CI run.
 #
+# Every run is `nros run <image> --expect <line>... --timeout N`; nothing here
+# starts QEMU or greps its output by hand.
+#
 # What it proves: the R52 image boots (EL2->EL1, GICv3, generic-timer tick),
 # lwIP comes up over the emulated NIC, the nros entry constructs the controller
 # with its launch-seeded parameters and real-time tier, and the control loop
@@ -19,16 +22,16 @@
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-BUILD_ROOT="${ROOT_DIR}/build/freertos-an536"
 NROS="${ROOT_DIR}/modules/nros"
 
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (CLI, launch-resolve, FreeRTOS kernel, SDK tools)"
+echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel, SDK tools)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --source freertos-kernel )
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
+nros_release_sources zenoh-pico mbedtls
 
 # Corrosion is needed by every CMake-road lane (see run-freertos-posix-ci.sh).
 #
@@ -48,81 +51,84 @@ nros_cli_select
 # versions (the lock is the project's record; `nros update` moves it).
 for tool in qemu arm-none-eabi-gcc corrosion; do
   ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool "${tool}" ) || {
+      "${NROS_CLI}" setup --tool "${tool}" ) || {
     echo "SDK provisioning failed for ${tool} — see the nros setup output above." >&2
     exit 1
   }
 done
 
-# Resolve the store's QEMU explicitly (newest first, mirroring activate.sh and
-# build.sh) rather than trusting PATH, which may still hold the system one.
-sdk_qemu_bin=$(find "${NROS_HOME:-$HOME/.nros}/sdk/qemu" \
-    -maxdepth 2 -type d -name bin 2>/dev/null | sort -Vr | head -1)
-QEMU="${QEMU_SYSTEM_ARM:-}"
-if [ -z "${QEMU}" ] && [ -n "${sdk_qemu_bin}" ] && [ -x "${sdk_qemu_bin}/qemu-system-arm" ]; then
-  QEMU="${sdk_qemu_bin}/qemu-system-arm"
-fi
-QEMU="${QEMU:-qemu-system-arm}"
-
-if ! command -v "${QEMU}" >/dev/null 2>&1 && [ ! -x "${QEMU}" ]; then
-  echo "${QEMU} not found — the SDK store has no qemu and PATH has none." >&2
-  exit 1
-fi
-# The machine arrived in QEMU 9.0; an older binary reports "unsupported machine
-# type", which is worth naming rather than letting the boot look dead.
-if ! "${QEMU}" -machine help 2>/dev/null | grep -q "mps3-an536"; then
-  echo "${QEMU} has no mps3-an536 machine (needs QEMU >= 9.0):" >&2
-  "${QEMU}" --version >&2 || true
-  exit 1
-fi
-echo "QEMU: ${QEMU} ($("${QEMU}" --version | head -1))"
+# The image's build environment: message sources from the ROS / Autoware
+# install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
+source_ament_env
+export CMAKE_PREFIX_PATH=""
+export NROS_REPO_DIR="${NROS}"
+# The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
+# DDS) from the SDK store, as the nano-ros book provisions a board.
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
 
 echo "Phase 1 - AN536 (emulated Cortex-R52) controller build"
-"${ROOT_DIR}/build.sh" --platform freertos-an536 -d "${BUILD_ROOT}"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:an536 )
 
-# build.sh ran `nros configure` before the cmake configure; this asserts nothing it writes
-# is missing or stale afterwards (nano-ros's CI hook for the same check).
+# nros build ran `nros configure` before the cmake configure; this asserts
+# nothing it writes is missing or stale afterwards (nano-ros's CI hook for the
+# same check).
 echo "Phase 1b - nros configure --check"
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" configure --check . )
 
-echo "Phase 2 - runtime smoke on QEMU"
-entry="${BUILD_ROOT}/actuation_an536_entry"
-test -x "${entry}"
-log="${BUILD_ROOT}/controller.log"
-rm -f "${log}"
-set +e
-# The image never exits on its own (the scheduler owns it), so the timeout IS
-# the run length; a timeout kill is the expected outcome, not a failure.
-timeout --kill-after=10s 90s \
-  "${QEMU}" -machine mps3-an536 -nographic \
-            -semihosting-config enable=on,target=native \
-            -kernel "${entry}" >"${log}" 2>&1
-rc=$?
-set -e
-if ! is_success_or_timeout "${rc}"; then
-  dump_log "${log}"
-  echo "QEMU exited unexpectedly: ${rc}" >&2
-  exit "${rc}"
-fi
-
-# lwIP over the emulated LAN9118 — also the proof that the scheduler and tick
-# are alive, since the netif bring-up waits on FreeRTOS delays.
-require_marker "${log}" "Network ready"
-require_marker "${log}" "Starting Controller Node"
-require_marker "${log}" "Controller Node Started"
-require_marker "${log}" "Actuation Safety Island is Live"
-forbid_marker "${log}" "Safety Island parameters incomplete"
-# The bringup's seeded control_output drives the node — launch-param seeding
-# end to end, on the cross target.
-require_marker "${log}" "Control command output mode: DDS_ONLY"
-# The [tasks.control] real-time model reached the board's scheduler.
-# nano-ros 0a4cfcc063 (phase-536) logs it as a sched task, not a tier.
-require_marker "${log}" "sched task priority set sched_task=\`control\`"
-# No Autoware upstream here, so the loop takes the not-ready path every cycle;
-# the supervisor (vp_si_control_contract) publishes HOLD with the stopped
-# payload there instead of nothing.
-require_marker "${log}" "Supervision mode: si"
-require_marker "${log}" "Control is skipped since input data is not ready."
+# `nros run` boots the image on the board's runner (QEMU mps3-an536 from the
+# SDK store, semihosting console, lwIP over the LAN9118) and passes once every
+# --expect line has appeared:
+#   - Network ready: lwIP is up, which also proves the scheduler and tick run
+#     (the netif bring-up waits on FreeRTOS delays);
+#   - the boot markers and "is Live";
+#   - DDS_ONLY: the bringup's seeded control_output reached the node
+#     (launch-parameter seeding end to end, on the cross target);
+#   - the [tasks.control] real-time model reached the board's scheduler;
+#   - no Autoware upstream here, so the loop takes the not-ready path every
+#     cycle, and the supervisor (vp_si_control_contract) publishes HOLD there;
+#   - the stamp clock line of the first control cycle. The image's
+#     [knobs.clock] source is `board`, the island's SNTP task asking the
+#     image's gateway on port 12123; QEMU's user network forwards the gateway
+#     (10.0.2.2) to this host's loopback, so the demo responder serves it
+#     here. nano-ros resolves the source after the network is up, so the
+#     verdict line says `board`, the first cycle stamps absolute, and the
+#     sync line names source 3 (board).
+echo "Phase 2 - runtime smoke on QEMU (nros run)"
+python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 &
+SNTP_PID=$!
+trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" run controller_bringup:an536 --timeout 90 \
+    --expect "Network ready" \
+    --expect "nros: wall clock from board" \
+    --expect "Stamp clock:" \
+    --expect "Stamp clock: absolute" \
+    --expect "nano-ros wall clock synced, source 3" \
+    --expect "Starting Controller Node" \
+    --expect "Controller Node Started" \
+    --expect "Actuation Safety Island is Live" \
+    --expect "Control command output mode: DDS_ONLY" \
+    --expect "sched task priority set sched_task=\`control\`" \
+    --expect "Supervision mode: si" \
+    --expect "Control is skipped since input data is not ready." )
+kill "${SNTP_PID}" 2>/dev/null || true
 echo "AN536 smoke OK: R52 boot + lwIP + controller markers + control-loop spin"
+
+# The test programs (actuation_module/test), each an image of its own
+# (src/test_bringup), on the same board. Their entry is the program's own
+# package; nros run takes its executable from the build (nano-ros issue 2752).
+echo "Phase 3 - unit test on QEMU (nros run)"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" build unit_test_bringup:mps3-an536-freertos && \
+    "${NROS_CLI}" run unit_test_bringup:mps3-an536-freertos --timeout 120 \
+      --expect "=== All Tests Passed ===" )
+
+echo "Phase 4 - DDS loopback test on QEMU (nros run)"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" build dds_loopback_test_bringup:mps3-an536-freertos && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:mps3-an536-freertos --timeout 120 \
+      --expect "Starting DDS loopback test" \
+      --expect "STEERING REPORT" \
+      --expect "DDS loopback test passed" )
 
 echo "FreeRTOS AN536 (emulated Cortex-R52) runtime validation OK"

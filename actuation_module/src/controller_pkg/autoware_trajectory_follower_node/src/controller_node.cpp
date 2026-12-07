@@ -28,6 +28,7 @@ using namespace common::logger;
 #include "controller_pkg/node_identity.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -38,33 +39,17 @@ using namespace common::logger;
 #include <utility>
 #include <vector>
 
-#if defined(ASI_FREERTOS_WALL_CLOCK)
-// src/asi_common/src/platform/freertos/wall_clock.cpp -- only linked on the bare-metal
-// FreeRTOS lanes, which are the ones with no wall clock to stamp with.
-extern "C" void asi_start_wall_clock_sync(void);
-#endif
-
 namespace autoware::motion::control::trajectory_follower_node
 {
 // RFC-0044 construct-with-handle ctor. The entry hands the executor-bound
-// handle post-`rclcpp::init_in`; `NodeWithTimers<1>(handle, name)` creates the
+// handle post-`rclcpp::init_in`; `rclcpp::Node(handle, name)` creates the
 // node, then the body wires the subscriptions / publishers / timer + MPC/PID.
 // The per-node pthread spin of the legacy DDS shim is gone -- the executor
 // drives us.
 Controller::Controller(rclcpp::NodeHandle handle)
-: rclcpp::NodeWithTimers<1>(handle, controller_pkg::node_identity::DEFAULT_NODE_NAME),
+: rclcpp::Node(handle, controller_pkg::node_identity::DEFAULT_NODE_NAME),
   startup_config_(startupConfigFromParameters())
 {
-#if defined(ASI_FREERTOS_WALL_CLOCK)
-  // Bare-metal FreeRTOS has no wall clock, so every command we stamp would be
-  // garbage and no ROS peer would accept it. Start the SNTP epoch sync here:
-  // the board has brought the netif up before the app runs, and the generated
-  // entry uses `run_tiers`, which -- unlike `run_components` -- never calls the
-  // `nros_board_network_wait()` hook the Zephyr lane syncs from.
-  // Detail: src/asi_common/src/platform/freertos/wall_clock.cpp.
-  asi_start_wall_clock_sync();
-#endif
-
   const StartupConfig & config = startup_config_;
   if (config.build_default) {
     log_info("Safety Island startup: build default (supervision_mode/trajectory_source unset)");
@@ -124,12 +109,10 @@ Controller::Controller(rclcpp::NodeHandle handle)
     config.operation_mode_durability == StartupConfig::OpModeDurability::VOLATILE ?
     "volatile" : "transient_local");
 
-  // Output identity: a nonzero SI session for this process boot, written
-  // into every ApprovedRequest so the observer can tell SI restarts apart.
-  // The helper keeps the conversion defined: the epoch-millisecond value is
-  // out of uint32_t range, and the ARM targets' saturating conversion would
-  // otherwise collapse every boot to the same constant.
-  si_session_ = supervision::siSessionFromClock(Clock::now());
+  // Output identity: si_session_ is taken from the wall clock at the first
+  // ApprovedRequest (publishApprovedRequest), not here. On Zephyr the
+  // image's wall-clock source resolves after the components are constructed
+  // and before the first spin, so a reading here would be boot-relative.
 
   const auto lateral_controller_mode =
     getLateralControllerMode(declare_parameter<std::string>("lateral_controller_mode", "mpc"));
@@ -159,21 +142,22 @@ Controller::Controller(rclcpp::NodeHandle handle)
       std::exit(1);
   }
 
-  // Timer -- RFC-0044 typed member timer, in its own callback group
+  // Timer -- upstream's create_wall_timer, in its own named callback group
   // (RFC-0047) so the bringup's [tasks.control] binds it to a real-time
   // scheduling context; the subscriptions below stay in the node's default
-  // context (see header note).
+  // context (see header note). The period is whole milliseconds, as before.
   {
-    const auto period_ms = static_cast<uint64_t>(ctrl_period * 1000);
-    create_timer_in_group<Controller, &Controller::callbackTimerControl>(
-      create_callback_group("control"), period_ms);
+    const std::chrono::milliseconds period(static_cast<int64_t>(ctrl_period * 1000));
+    const rclcpp::CallbackGroup control_group = create_callback_group("control");
+    timer_control_ = create_wall_timer(
+      period, [this]() { callbackTimerControl(); }, &control_group);
   }
 
-  // Subscribers -- RFC-0044 typed member-callback subscriptions. The wire
-  // type + member callback are the only spellings; the executor arena owns
-  // the subscriber (no descriptor, no `void*` ctx). A failed create sets
-  // ok()=false and the generated entry halts boot after construction, the
-  // nros equivalent of the DDS build's "cannot subscribe" exception.
+  // Subscribers -- upstream's create_subscription<Msg>(topic, qos, callback).
+  // The executor arena owns the subscriber and the `[this]` callable, and the
+  // node owns both, so the returned handle is not kept. A failed create stops
+  // the boot, the nros equivalent of the DDS build's "cannot subscribe"
+  // exception.
   namespace topics = controller_pkg::node_identity::topics;
 
   // KEEP_LAST depth 1 on every input (upstream fix #42 on the nros side):
@@ -182,23 +166,28 @@ Controller::Controller(rclcpp::NodeHandle handle)
   // the executor arena).
   const rclcpp::QoS latest_only = rclcpp::QoS::default_profile().keep_last(1);
 
-  create_subscription_in<SteeringReportMsg, Controller, &Controller::on_steering_status>(
-    topics::SUB_STEERING_STATUS, latest_only);
+  create_subscription<SteeringReportMsg>(
+    topics::SUB_STEERING_STATUS, latest_only,
+    [this](const SteeringReportMsg & msg) { on_steering_status(msg); });
   if (supervision_mode_ == supervision::Mode::SI_CONTROL) {
     if (startup_config_.trajectory_source == StartupConfig::TrajectorySource::VP) {
       // VP's own path + speed schedule; the SI places it with the same-frame
       // ego pose (vp_reference.hpp), so no adapter sits between VP and SI.
-      create_subscription_in<DrivingReferenceMsg, Controller, &Controller::on_driving_reference>(
-        topics::SUB_DRIVING_REFERENCE, latest_only);
+      create_subscription<DrivingReferenceMsg>(
+        topics::SUB_DRIVING_REFERENCE, latest_only,
+        [this](const DrivingReferenceMsg & msg) { on_driving_reference(msg); });
     } else {
-      create_subscription_in<TrajectoryMsg_Raw, Controller, &Controller::on_trajectory>(
-        topics::SUB_TRAJECTORY, latest_only);
+      create_subscription<TrajectoryMsg_Raw>(
+        topics::SUB_TRAJECTORY, latest_only,
+        [this](const TrajectoryMsg_Raw & msg) { on_trajectory(msg); });
     }
   }
-  create_subscription_in<OdometryMsg, Controller, &Controller::on_odometry>(
-    topics::SUB_ODOMETRY, latest_only);
-  create_subscription_in<AccelWithCovarianceStampedMsg, Controller, &Controller::on_acceleration>(
-    topics::SUB_ACCELERATION, latest_only);
+  create_subscription<OdometryMsg>(
+    topics::SUB_ODOMETRY, latest_only,
+    [this](const OdometryMsg & msg) { on_odometry(msg); });
+  create_subscription<AccelWithCovarianceStampedMsg>(
+    topics::SUB_ACCELERATION, latest_only,
+    [this](const AccelWithCovarianceStampedMsg & msg) { on_acceleration(msg); });
   // Durability must match the deployment's bridge. The operation mode is
   // published only when it changes: the classic demo bridge retains it with
   // TRANSIENT_LOCAL so a late-joining SI still receives it (the reader
@@ -212,8 +201,9 @@ Controller::Controller(rclcpp::NodeHandle handle)
     } else {
       op_mode_qos.transient_local();
     }
-    create_subscription_in<OperationModeStateMsg, Controller, &Controller::on_operation_mode_state>(
-      topics::SUB_OPERATION_MODE_STATE, op_mode_qos);
+    create_subscription<OperationModeStateMsg>(
+      topics::SUB_OPERATION_MODE_STATE, op_mode_qos,
+      [this](const OperationModeStateMsg & msg) { on_operation_mode_state(msg); });
   }
 
   // The deployment owns the output mode: read the launch-seeded
@@ -227,18 +217,15 @@ Controller::Controller(rclcpp::NodeHandle handle)
       mode_str.c_str(), common::can::default_control_command_output_mode());
   }
   log_info("Control command output mode: %s", common::can::output_mode_name(output_mode_));
-
-  // control_output is the last parameter declared. Past the parameter store's
-  // capacity (knobs.params.max_parameters) declare_parameter() returns its C++
-  // default silently (nano-ros issue 4018), so a store that did not hold it
-  // did not hold the param-file values either. Logged, not fatal: nano-ros's
-  // metadata probe runs this constructor with a small store and no launch
-  // values, and must finish. The CI lanes refuse the line, and
-  // check-param-seeds.py refuses an image whose store is too small.
-  if (!has_parameter("control_output")) {
-    log_error(
-      "Safety Island parameters incomplete: %s",
-      "the parameter store is smaller than the declared parameters (knobs.params.max_parameters)");
+  // The CAN frame format is the application's (classic: the three-frame
+  // command; fd: the one CAN-FD frame), the `can_format` launch arg; the
+  // device is the image's ([image.<id>.can] device on a host board,
+  // devicetree on Zephyr). Declared in every mode, so the census counts it.
+  const std::string can_format = declare_parameter<std::string>("can_format", "classic");
+  const bool can_want_fd = can_format == "fd";
+  if (!can_want_fd && can_format != "classic") {
+    log_error("can_format must be \"classic\" or \"fd\", got \"%s\"", can_format.c_str());
+    std::exit(1);
   }
 
   // Supervision I/O: the VP command candidate (used in VP_CONTROL and for
@@ -247,23 +234,26 @@ Controller::Controller(rclcpp::NodeHandle handle)
   // session/sequence/decision/source/cycle identity alongside the control
   // payload).
   if (supervision_mode_ == supervision::Mode::VP_CONTROL) {
-    create_subscription_in<DrivingCommandMsg, Controller, &Controller::on_driving_command>(
-      topics::SUB_DRIVING_COMMAND, latest_only);
+    create_subscription<DrivingCommandMsg>(
+      topics::SUB_DRIVING_COMMAND, latest_only,
+      [this](const DrivingCommandMsg & msg) { on_driving_command(msg); });
   }
-  create_subscription_in<BoolMsg, Controller, &Controller::on_reenable>(
-    topics::SUB_REENABLE, latest_only);
-  create_subscription_in<Float64StampedMsg, Controller, &Controller::on_heartbeat>(
-    topics::SUB_VP_HEARTBEAT, latest_only);
-  approved_request_pub_ = create_publisher_in<ApprovedRequestMsg>(topics::PUB_APPROVED_REQUEST);
+  create_subscription<BoolMsg>(
+    topics::SUB_REENABLE, latest_only,
+    [this](const BoolMsg & msg) { on_reenable(msg); });
+  create_subscription<Float64StampedMsg>(
+    topics::SUB_VP_HEARTBEAT, latest_only,
+    [this](const Float64StampedMsg & msg) { on_heartbeat(msg); });
+  approved_request_pub_ = create_publisher<ApprovedRequestMsg>(topics::PUB_APPROVED_REQUEST);
 
   // Publishers
   if (common::can::output_mode_uses_dds(output_mode_)) {
-    control_cmd_pub_ = create_publisher_in<ControlMsg>(topics::PUB_CONTROL_CMD);
+    control_cmd_pub_ = create_publisher<ControlMsg>(topics::PUB_CONTROL_CMD);
   }
 
   if (common::can::output_mode_uses_can(output_mode_)) {
     can_output_ = std::make_shared<common::can::ControlCommandCanOutput>();
-    if (!can_output_->init()) {
+    if (!can_output_->init(can_want_fd)) {
       if (output_mode_ == common::can::ControlCommandOutputMode::CAN_ONLY) {
         log_error("CAN output initialization failed in CAN_ONLY mode");
         std::exit(1);
@@ -274,9 +264,9 @@ Controller::Controller(rclcpp::NodeHandle handle)
   }
 
   pub_processing_time_lat_ms_ =
-    create_publisher_in<Float64StampedMsg>(topics::PUB_PROCESSING_TIME_LAT_MS);
+    create_publisher<Float64StampedMsg>(topics::PUB_PROCESSING_TIME_LAT_MS);
   pub_processing_time_lon_ms_ =
-    create_publisher_in<Float64StampedMsg>(topics::PUB_PROCESSING_TIME_LON_MS);
+    create_publisher<Float64StampedMsg>(topics::PUB_PROCESSING_TIME_LON_MS);
 }
 
 StartupConfig Controller::startupConfigFromParameters()
@@ -338,7 +328,7 @@ void Controller::on_steering_status(const SteeringReportMsg& msg_ref)
   // Put data into state pointers
   controller->current_steering_ = *msg;
   controller->has_steering_ = true;
-  controller->watch_steering_.note(Clock::now());
+  controller->watch_steering_.note(Clock::steady_now());
 }
 
 void Controller::on_operation_mode_state(const OperationModeStateMsg& msg_ref)
@@ -360,7 +350,7 @@ void Controller::on_operation_mode_state(const OperationModeStateMsg& msg_ref)
   // Put data into state pointers
   controller->current_operation_mode_ = *msg;
   controller->has_operation_mode_ = true;
-  controller->watch_opmode_.note(Clock::now());
+  controller->watch_opmode_.note(Clock::steady_now());
 }
 
 void Controller::on_odometry(const OdometryMsg& msg_ref)
@@ -386,7 +376,7 @@ void Controller::on_odometry(const OdometryMsg& msg_ref)
   controller->current_odometry_.header.frame_id = nullptr;
   controller->current_odometry_.child_frame_id = nullptr;
   controller->has_odometry_ = true;
-  controller->watch_odom_.note(Clock::now());
+  controller->watch_odom_.note(Clock::steady_now());
   if (controller->supervision_mode_ == supervision::Mode::SI_CONTROL &&
     controller->startup_config_.trajectory_source == StartupConfig::TrajectorySource::VP)
   {
@@ -419,7 +409,7 @@ void Controller::on_acceleration(const AccelWithCovarianceStampedMsg& msg_ref)
   // numeric accel fields are consumed.
   controller->current_accel_.header.frame_id = nullptr;
   controller->has_accel_ = true;
-  controller->watch_accel_.note(Clock::now());
+  controller->watch_accel_.note(Clock::steady_now());
 }
 
 void Controller::on_trajectory(const TrajectoryMsg_Raw& msg_ref)
@@ -483,7 +473,7 @@ void Controller::on_trajectory(const TrajectoryMsg_Raw& msg_ref)
   controller->current_trajectory_.header.frame_id = nullptr;
   controller->has_trajectory_ = true;
   controller->autoware_trajectory_identity_.note(stamp);
-  controller->watch_candidate_.note(Clock::now());
+  controller->watch_candidate_.note(Clock::steady_now());
 }
 
 void Controller::on_driving_reference(const DrivingReferenceMsg& msg_ref)
@@ -502,7 +492,8 @@ void Controller::on_driving_reference(const DrivingReferenceMsg& msg_ref)
   // accepted reference refreshes the source watchdog, which owns the stop.
   auto ignore = [controller](const char * why) {
       ++controller->vp_reference_rejects_;
-      log_warn_throttle(
+      RCLCPP_WARN_THROTTLE(
+        controller->get_logger(), *controller->get_clock(), 3000,
         "VP driving reference ignored: %s (%llu ignored so far)", why,
         (unsigned long long)controller->vp_reference_rejects_);
     };
@@ -580,7 +571,7 @@ void Controller::on_driving_reference(const DrivingReferenceMsg& msg_ref)
   controller->vp_candidate_identity_.note(msg->session, msg->cycle, stamp);
   controller->accepted_source_session_ = msg->session;
   controller->accepted_source_cycle_ = msg->cycle;
-  controller->watch_candidate_.note(Clock::now());
+  controller->watch_candidate_.note(Clock::steady_now());
 }
 
 void Controller::on_driving_command(const DrivingCommandMsg& msg_ref)
@@ -590,20 +581,23 @@ void Controller::on_driving_command(const DrivingCommandMsg& msg_ref)
   // the upstream body below verbatim.
   const DrivingCommandMsg* msg = &msg_ref;
   Controller* controller = this;
-  const double now = Clock::now();
+  // Arrival time, on the age clock (never a stamp).
+  const double now = Clock::steady_now();
   const DrivingCommandMsg in = *msg;  // scalar fields only: safe plain copy
 
   // 'valid=false' means VP produced no usable plan this cycle. That is a
   // legitimate miss, not itself a fault: persistent loss is covered by the
   // per-source freshness check on the control timer.
   if (!in.valid) {
-    log_warn_throttle(
+    RCLCPP_WARN_THROTTLE(
+      controller->get_logger(), *controller->get_clock(), 3000,
       "VP cycle %llu invalid: no usable plan this cycle",
       (unsigned long long)in.cycle);
     return;
   }
   if (!in.has_source_stamp) {
-    log_warn_throttle(
+    RCLCPP_WARN_THROTTLE(
+      controller->get_logger(), *controller->get_clock(), 3000,
       "VP cycle %llu has no source stamp: driving decision cannot be traced",
       (unsigned long long)in.cycle);
     return;
@@ -675,7 +669,7 @@ void Controller::on_reenable(const BoolMsg& msg_ref)
   const BoolMsg* msg = &msg_ref;
   Controller* controller = this;
   if (msg->data) {
-    controller->reenable_.request(Clock::now());
+    controller->reenable_.request(Clock::steady_now());
     log_info(
       "Operator re-enable requested (takes effect when all sources are fresh, within %.1f s)",
       controller->reenable_window_s_);
@@ -690,7 +684,7 @@ void Controller::on_heartbeat(const Float64StampedMsg& msg_ref)
   const Float64StampedMsg* msg = &msg_ref;
   Controller* controller = this;
   (void)msg;  // only the arrival counts; the value is VisionPilot's own command
-  controller->watch_heartbeat_.note(Clock::now());
+  controller->watch_heartbeat_.note(Clock::steady_now());
 }
 
 Controller::LateralControllerMode Controller::getLateralControllerMode(
@@ -713,28 +707,28 @@ bool Controller::processData()
 {
   bool is_ready = true;
 
-  // Each wait gets its OWN log_info_throttle call site. The throttle keys on
-  // (__FILE__, __LINE__), so routing all five through one shared lambda gave
+  // Each wait gets its OWN RCLCPP_INFO_THROTTLE call site. The throttle state
+  // is per call site, so routing all five through one shared lambda gave
   // them a single throttle slot: the first missing input printed and the
   // other four were silently dropped (issue 0836).
   if (!has_accel_) {
-    log_info_throttle("Waiting for acceleration data");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for acceleration data");
     is_ready = false;
   }
   if (!has_steering_) {
-    log_info_throttle("Waiting for steering data");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for steering data");
     is_ready = false;
   }
   if (!has_trajectory_) {
-    log_info_throttle("Waiting for trajectory data");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for trajectory data");
     is_ready = false;
   }
   if (!has_odometry_) {
-    log_info_throttle("Waiting for odometry data");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for odometry data");
     is_ready = false;
   }
   if (!has_operation_mode_) {
-    log_info_throttle("Waiting for operation mode data");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Waiting for operation mode data");
     is_ready = false;
   }
 
@@ -745,13 +739,16 @@ bool Controller::isTimeOut(
   const trajectory_follower::LongitudinalOutput & lon_out,
   const trajectory_follower::LateralOutput & lat_out)
 {
+  // Stamp arithmetic, so the stamp clock: the follower stamped both outputs
+  // with Clock::now() this cycle. Not an input age (those are on the age
+  // clock, see the supervision checks in the control timer).
   const auto now = Clock::now();
   if ((now - Clock::toDouble(lat_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    log_warn_throttle("Lateral control command too old, control_cmd will not be published.");
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Lateral control command too old, control_cmd will not be published.");
     return true;
   }
   if ((now - Clock::toDouble(lon_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    log_warn_throttle("Longitudinal control command too old, control_cmd will not be published.");
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Longitudinal control command too old, control_cmd will not be published.");
     return true;
   }
   return false;
@@ -797,7 +794,27 @@ void Controller::callbackTimerControl()
         common::diag::Marker::control_cycle_exit, static_cast<uint32_t>(outcome));
     };
 
-  const double now = Clock::now();
+  // The age clock: every arrival above was noted on it, so the staleness
+  // gate below never reads the wall clock (a wall-clock source that answers
+  // late or steps can neither fire nor mask it). Stamps are taken where they
+  // are written (Clock::now()).
+  const double now = Clock::steady_now();
+
+  // Which clock the stamps carry, said once, at the first cycle: on Zephyr
+  // the wall-clock source resolves after construction and before the first
+  // spin, so this is the earliest point the answer is final. Whole seconds
+  // only: the bare-metal newlib printf may lack floating point.
+  if (this_cycle == 1) {
+    const nros_wall_clock_state_t wall = rclcpp::Clock::wall_clock_state();
+    const double stamp_s = Clock::now();
+    log_info(
+      "Stamp clock: %s (%lu s); nano-ros wall clock %s, source %u, steps %lu",
+      stamp_s > 1.0e9 ? "absolute" : "boot-relative",
+      static_cast<unsigned long>(stamp_s),
+      wall.synced ? "synced" : "unsynced",
+      static_cast<unsigned>(wall.source),
+      static_cast<unsigned long>(wall.steps));
+  }
 
   // 1. Supervision: selected-source + feedback arrival checks. This runs
   // before anything else and is independent of controller readiness — a
@@ -836,10 +853,11 @@ void Controller::callbackTimerControl()
     const bool requested = reenable_.pending;
     if (supervision_.stopThisTick(reenable_.pending, requested && allSourcesFresh(now))) {
       if (requested) {
-        log_warn_throttle(
+        RCLCPP_WARN_THROTTLE(
+          get_logger(), *get_clock(), 3000,
           "Re-enable requested but not all sources are fresh; staying in SI_STOP");
       }
-      publishSiStop(now);
+      publishSiStop();
 
       PROFILE_POINT(cyc_t_end);
       PROFILE_LOG(
@@ -856,7 +874,7 @@ void Controller::callbackTimerControl()
     // Supervise-and-pass: SI must not recompute VP's driving decision, so
     // the accepted VP command becomes the approved payload unchanged.
     if (!has_vp_cmd_) {
-      log_info_throttle("VP_CONTROL: no accepted VP command yet");
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "VP_CONTROL: no accepted VP command yet");
       publishHold();
       cycle_exit(common::diag::CycleOutcome::safe_stop);
       return;
@@ -867,7 +885,7 @@ void Controller::callbackTimerControl()
     // never delivers odometry, acceleration, steering or operation mode would
     // let VisionPilot's commands through as NORMAL indefinitely.
     if (!feedbackSeen()) {
-      log_info_throttle("VP_CONTROL: waiting for vehicle feedback (odometry, acceleration, steering, operation mode)");
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "VP_CONTROL: waiting for vehicle feedback (odometry, acceleration, steering, operation mode)");
       publishHold();
       cycle_exit(common::diag::CycleOutcome::safe_stop);
       return;
@@ -896,7 +914,7 @@ void Controller::callbackTimerControl()
   if (!input_data) {
     // Silence is not safe: HOLD carries the stopped payload every cycle for
     // as long as the inputs are missing (see publishHold()).
-    log_info_throttle("Control is skipped since input data is not ready.");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Control is skipped since input data is not ready.");
     publishHold();
     cycle_exit(common::diag::CycleOutcome::safe_stop);
     return;
@@ -908,7 +926,7 @@ void Controller::callbackTimerControl()
   const bool is_lat_ready = lateral_controller_->isReady(*input_data);
   const bool is_lon_ready = longitudinal_controller_->isReady(*input_data);
   if (!is_lat_ready || !is_lon_ready) {
-    log_info_throttle("Control is skipped since lateral and/or longitudinal controllers are not ready to run.");
+    RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 3000, "Control is skipped since lateral and/or longitudinal controllers are not ready to run.");
     publishHold();
     cycle_exit(common::diag::CycleOutcome::not_ready);
     return;
@@ -1013,7 +1031,7 @@ void Controller::publishControlCommand(
       why, static_cast<double>(out.lateral.steering_tire_angle),
       static_cast<double>(out.longitudinal.velocity),
       static_cast<double>(out.longitudinal.acceleration));
-    publishSiStop(Clock::now());
+    publishSiStop();
     return;
   }
 
@@ -1032,7 +1050,7 @@ void Controller::latchFault(const std::string & why)
     // guard: a heartbeat fault can latch before odometry is initialized.
     stop_ramp_.start(
       has_odometry_ ? current_odometry_.twist.twist.linear.x : 0.0,
-      watch_odom_, Clock::now(), source_timeout_ego_, supervision::StopRamp::Clock::now());
+      watch_odom_, Clock::steady_now(), source_timeout_ego_, supervision::StopRamp::Clock::now());
     log_warn("SI_STOP latched: %s (fault_id %u)", why.c_str(), supervision_.fault_id);
     reenable_.clear();  // a fault invalidates an earlier re-enable request
   } else if (supervision_.reason != why) {
@@ -1040,7 +1058,7 @@ void Controller::latchFault(const std::string & why)
     // A different fault than the one the operator's press answered: the press
     // predates it, so it must not clear it.
     reenable_.clear();
-    log_warn_throttle("SI_STOP continues: %s (fault_id %u)", why.c_str(), supervision_.fault_id);
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "SI_STOP continues: %s (fault_id %u)", why.c_str(), supervision_.fault_id);
   }
 }
 
@@ -1156,7 +1174,7 @@ void Controller::publishApprovedRequest(
     startup_config_.legacy_control_cmd == StartupConfig::LegacyControlCmd::ALWAYS ||
     decision == supervision::Decision::SI_STOP;
   if (legacy_dds_enabled && common::can::output_mode_uses_dds(output_mode_)) {
-    if (!control_cmd_pub_.publish(legacy).ok()) {
+    if (!control_cmd_pub_->publish(legacy).ok()) {
       log_error("Legacy control_cmd publication failed (approved still counted)");
     }
   }
@@ -1166,7 +1184,7 @@ void Controller::publishApprovedRequest(
       if (output_mode_ == common::can::ControlCommandOutputMode::CAN_ONLY) {
         log_error("Control command not sent over CAN in CAN_ONLY mode");
       } else {
-        log_warn_throttle("Control command not sent over CAN; DDS output remains active");
+        RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Control command not sent over CAN; DDS output remains active");
       }
     }
   }
@@ -1174,6 +1192,14 @@ void Controller::publishApprovedRequest(
   // The supervised output: SI-only authoring with identity and decision.
   ApprovedRequestMsg approved{};
   approved.stamp = approved_stamp;
+  if (si_session_ == 0) {
+    // A nonzero SI session for this process boot, written into every
+    // ApprovedRequest so the observer can tell SI restarts apart. The helper
+    // keeps the conversion defined: the epoch-millisecond value is out of
+    // uint32_t range, and the ARM targets' saturating conversion would
+    // otherwise collapse every boot to the same constant.
+    si_session_ = supervision::siSessionFromClock(Clock::now());
+  }
   approved.session = si_session_;
   approved.output_sequence = ++out_seq_;
   approved.decision = static_cast<uint8_t>(decision);
@@ -1184,7 +1210,7 @@ void Controller::publishApprovedRequest(
   approved.fault_id = supervision_.latched ? supervision_.fault_id : 0;
   approved.control = control;
 
-  if (approved_request_pub_.publish(approved).ok()) {
+  if (approved_request_pub_->publish(approved).ok()) {
     log_debug(
       "Approved request published: seq %llu decision %u source %u fault %u",
       (unsigned long long)approved.output_sequence, approved.decision,
@@ -1194,7 +1220,7 @@ void Controller::publishApprovedRequest(
   }
 }
 
-ControlMsg Controller::stoppedPayload(double now) const
+ControlMsg Controller::stoppedPayload() const
 {
   // Never command a steer reset: hold the last approved steering, and before
   // any command was approved the vehicle's own steering report.
@@ -1212,7 +1238,7 @@ ControlMsg Controller::stoppedPayload(double now) const
       stop_ramp_.velocity(
         stop_decel_mps2_, max_abs_velocity_mps_, supervision::StopRamp::Clock::now()));
   }
-  out.stamp = Clock::toRosTime(now);
+  out.stamp = Clock::toRosTime(Clock::now());
   out.lateral.stamp = out.stamp;
   out.longitudinal.stamp = out.stamp;
   return out;
@@ -1224,13 +1250,13 @@ bool Controller::feedbackSeen() const
          watch_opmode_.ever();
 }
 
-void Controller::publishSiStop(double now)
+void Controller::publishSiStop()
 {
   publishApprovedRequest(
     supervision::Decision::SI_STOP,
     supervision_mode_ == supervision::Mode::VP_CONTROL ?
     supervision::SelectedSource::VP_COMMAND : supervision::SelectedSource::FOLLOWER,
-    stoppedPayload(now));
+    stoppedPayload());
 }
 
 void Controller::publishHold()
@@ -1245,15 +1271,15 @@ void Controller::publishHold()
     supervision::Decision::HOLD,
     supervision_mode_ == supervision::Mode::VP_CONTROL ?
     supervision::SelectedSource::VP_COMMAND : supervision::SelectedSource::FOLLOWER,
-    stoppedPayload(Clock::now()));
+    stoppedPayload());
 }
 
 void Controller::publishProcessingTime(
-  const double t_ms, rclcpp::Publisher<Float64StampedMsg>& pub)
+  const double t_ms, rclcpp::Publisher<Float64StampedMsg>::SharedPtr & pub)
 {
   Float64StampedMsg msg{};
   msg.stamp = Clock::toRosTime(Clock::now());
   msg.data = t_ms;
-  (void)pub.publish(msg);
+  (void)pub->publish(msg);
 }
 }  // namespace autoware::motion::control::trajectory_follower_node

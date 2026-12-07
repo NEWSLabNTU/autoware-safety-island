@@ -27,7 +27,11 @@ jobs:
       # Image USER is `dev` (fixuid pattern for local dev). GHA needs root
       # inside the container so cache extraction + installs work and the
       # workspace bind-mount is freely writable. (nano-ros branch carry-over.)
-      options: --user 0:0 --entrypoint=
+      # NET_ADMIN + /dev/net/tun: the FVP tap tunnel step makes tap0 and vcan0
+      # in this container's own network namespace (scripts/run-in-netns.sh,
+      # ASI_NETNS_DIRECT=1), never on the runner. Not --privileged, not the
+      # host network.
+      options: --user 0:0 --entrypoint= --cap-add NET_ADMIN --device /dev/net/tun
 
     steps:
       - name: Checkout repository
@@ -48,11 +52,15 @@ jobs:
 
       # Same reason as the other two jobs: nano-ros's prebuilt SDK dists are
       # .tar.zst and the devcontainer image has no zstd binary.
+      # `apt-get update` exits 100 when any one index fails, and the image's
+      # autonomoustuff source answers 403 since 2026-12-02 (every job died
+      # here). The install still needs the index it reads, so a missing
+      # package fails at the install, not here. The other installs follow.
       - name: Install zstd (nano-ros SDK dists are .tar.zst)
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       # phase-3 W1 — the Zephyr platforms build on nano-ros: the host `nros`
@@ -75,7 +83,6 @@ jobs:
             .west
             zephyr
             modules
-            actuation_module/zephyr_modules
           key: zephyr-workspace-${{ hashFiles('actuation_module/west.yml') }}
           restore-keys: zephyr-workspace-
 
@@ -85,6 +92,10 @@ jobs:
           set -euo pipefail
           pip3 install -q -r zephyr/scripts/requirements-base.txt
           pip3 install -q -r zephyr/scripts/requirements-build-test.txt
+          # west.yml's `self: import:` reads nano-ros's board fragment from
+          # modules/nros, so it is at the gitlink before west loads the
+          # manifest (after the cache restore, which may hold an older pin).
+          .github/scripts/ensure-nros-checkout.sh
           if [ "${{ steps.zephyr-cache.outputs.cache-hit }}" != "true" ]; then
             [ -d .west ] || west init -l actuation_module
             west update
@@ -94,16 +105,14 @@ jobs:
       # west clones nano-ros as a manifest project and stops there; its OWN
       # submodules stay empty. The Zephyr build then configures the CycloneDDS
       # RMW and fails with "Cyclone DDS submodule not initialised". Runs after
-      # `west update` because that is what creates modules/nros, and stays
-      # unconditional because the cache-hit path skips the update entirely.
+      # `west update` (modules/nros is ensure-nros-checkout.sh's clone, which
+      # west adopts), and stays unconditional because the cache-hit path skips
+      # the update entirely.
       - name: Initialize nano-ros submodules (CycloneDDS backend)
         shell: bash
         run: |
           set -euo pipefail
           git -C modules/nros submodule update --init --recursive third-party/dds/cyclonedds
-          # nros-launch-resolve's parser crates live in this nested submodule;
-          # the two FreeRTOS jobs already init it for the same reason.
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # The Zephyr lane cross-compiles the nano-ros runtime for the FVP's
       # AArch64 core; bootstrap-asi.sh adds this target for exactly this reason.
@@ -122,6 +131,18 @@ jobs:
         shell: bash
         run: .github/scripts/run-zephyr-fvp-ci.sh
 
+      # phase-15 P7/P10: the CAN output test on the tap network, its frames
+      # over the FVP UDP tunnel to the host gateway and onto vcan0.
+      - name: Run Zephyr FVP tap tunnel (tap0 + vcan0 in the job's netns)
+        shell: bash
+        env:
+          ASI_NETNS_DIRECT: '1'
+        run: |
+          command -v ip >/dev/null 2>&1 || {
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq iproute2
+          }
+          .github/scripts/run-zephyr-fvp-tap-ci.sh
+
       - name: Upload Zephyr FVP logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -136,7 +157,9 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: ${{ inputs.devcontainer_image || 'ghcr.io/autowarefoundation/autoware-safety-island:devcontainer' }}
-      options: --user 0:0 --entrypoint=
+      # NET_ADMIN: the vcan roundtrip step makes vcan0 in this container's
+      # own network namespace (scripts/run-in-netns.sh, ASI_NETNS_DIRECT=1).
+      options: --user 0:0 --entrypoint= --cap-add NET_ADMIN --device /dev/net/tun
 
     steps:
       - name: Checkout repository
@@ -149,13 +172,12 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       # Phase-4 W5.a — the lane builds against the nano-ros submodule (the
-      # vendored cyclonedds/zephyr trees are not used here). The CLI's
-      # play_launch dep is the only nested submodule needed.
+      # vendored cyclonedds/zephyr trees are not used here). The prebuilt CLI
+      # needs none of its nested submodules.
       - name: Initialize build submodules
         shell: bash
         run: |
           git submodule update --init modules/nros
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The
@@ -166,7 +188,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Install Rust toolchain (nano-ros CLI + runtime)
@@ -177,20 +199,31 @@ jobs:
           fi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Restore nros CLI + cargo cache
+      - name: Restore cargo cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            modules/nros/packages/cli/target
-            modules/nros/packages/cli/nros-launch-resolve/target
-          key: nros-cli-freertos-${{ hashFiles('actuation_module/west.yml') }}
-          restore-keys: nros-cli-freertos-
+          key: cargo-freertos-${{ hashFiles('actuation_module/west.yml') }}
+          restore-keys: cargo-freertos-
 
       - name: Run FreeRTOS POSIX validation
         shell: bash
         run: .github/scripts/run-freertos-posix-ci.sh
+
+      # phase-15 P7: the CAN output encoder through nano-ros's SocketCAN
+      # backend on vcan0 (classic + CAN-FD + the low-MTU fail-closed check),
+      # and the UDP tunnel gateway onto vcan0.
+      - name: Run SocketCAN vcan roundtrip (vcan0 in the job's netns)
+        shell: bash
+        env:
+          ASI_NETNS_DIRECT: '1'
+        run: |
+          command -v ip >/dev/null 2>&1 || {
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq iproute2
+          }
+          .github/scripts/run-freertos-vcan-ci.sh
 
   # Phase 6 — the EMULATED Cortex-R52 lane. This is the only job that RUNS the
   # ARMv8-R build of the controller: `freertos-s32z2` targets the same CPU but
@@ -224,7 +257,6 @@ jobs:
         shell: bash
         run: |
           git submodule update --init modules/nros
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The
@@ -235,7 +267,7 @@ jobs:
         shell: bash
         run: |
           command -v zstd >/dev/null 2>&1 || {
-            apt-get update -qq && apt-get install -y -qq zstd
+            { apt-get update -qq || echo "apt-get update: an index failed (see above); installing from the rest"; } && apt-get install -y -qq zstd
           }
 
       - name: Install Rust toolchain (nano-ros CLI + runtime)
@@ -262,15 +294,13 @@ jobs:
 
       # The SDK store is cached too: re-downloading QEMU 11 and a 13.2 cross
       # toolchain on every run is the slowest part of this job by far.
-      - name: Restore nros CLI + cargo + SDK cache
+      - name: Restore cargo + SDK cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ~/.nros/sdk
-            modules/nros/packages/cli/target
-            modules/nros/packages/cli/nros-launch-resolve/target
           key: nros-an536-${{ hashFiles('actuation_module/west.yml') }}
           restore-keys: nros-an536-
 

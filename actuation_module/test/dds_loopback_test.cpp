@@ -47,21 +47,13 @@ public:
 
 alignas(LoopbackNode) static unsigned char g_node_buf[sizeof(LoopbackNode)];
 
-int main(void)
+// The hosted signature on every board: nano-ros renames main() and calls it
+// from the board's entry as main(int, char **) (test_bringup's images).
+int main(int /*argc*/, char ** /*argv*/)
 {
   log_info("--------------------------------\n");
   log_info("Starting DDS loopback test\n");
   log_info("--------------------------------\n");
-  log_info("Waiting for DHCP to get IP address...\n");
-  sleep(CONFIG_NET_DHCPV4_INITIAL_DELAY_MAX);
-
-#if defined(CONFIG_ENABLE_SNTP) && CONFIG_ENABLE_SNTP
-  if (Clock::init_clock_via_sntp() < 0) {
-    log_error("Failed to set time using SNTP\n");
-  } else {
-    log_info("Time set using SNTP\n");
-  }
-#endif
 
   if (!rclcpp::init_in().ok()) {
     log_error("rclcpp::init_in failed\n");

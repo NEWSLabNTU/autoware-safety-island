@@ -12,15 +12,16 @@ project(controller_pkg LANGUAGES C CXX)
 # actuation_module root (this file lives at <root>/src/controller_pkg/).
 get_filename_component(_ACT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
-# The platform layer and the Autoware controller library. Configured before
-# this package in a workspace build; nano-ros's metadata probe adds this
-# package on its own, so add them here when nobody did.
-if(NOT TARGET asi_common)
-  add_subdirectory("${_ACT_ROOT}/src/asi_common" asi_common)
-endif()
-if(NOT TARGET autoware_controller_libs)
-  add_subdirectory("${_ACT_ROOT}/src/autoware" autoware_controller_libs)
-endif()
+# The vendored Autoware packages the node uses, <depend>s in package.xml:
+# the workspace build and nano-ros's metadata probe add them (and
+# asi_common) before this package (nano-ros issue 2680).
+set(_AUTOWARE_DEPS
+  autoware_motion_utils
+  autoware_mpc_lateral_controller
+  autoware_pid_longitudinal_controller
+  autoware_trajectory_follower_base
+  autoware_universe_utils
+  autoware_vehicle_info_utils)
 
 # --- The component library + its registration (RFC-0057) -------------------
 # nano-ros's reference shape, the ament analog: the library owns the sources,
@@ -46,7 +47,7 @@ nros_components_register_node(controller_lib
 # component.
 target_include_directories(controller_lib PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/autoware_trajectory_follower_node/include")
-target_link_libraries(controller_lib PUBLIC autoware_controller_libs asi_common asi_eigen)
+target_link_libraries(controller_lib PUBLIC ${_AUTOWARE_DEPS} asi_common)
 
 # Per-topic delivery counters in the controller callbacks, for answering "at
 # what RATE is this topic reaching the app?" -- a question the controller's own
@@ -66,7 +67,7 @@ if(TARGET app)
   target_include_directories(app PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/autoware_trajectory_follower_node/include")
-  target_link_libraries(app PRIVATE autoware_controller_libs asi_common asi_eigen)
+  target_link_libraries(app PRIVATE ${_AUTOWARE_DEPS} asi_common)
 endif()
 
 # --- FreeRTOS POSIX: the SocketCAN vcan sender (build.sh --can-output-test) --
@@ -93,10 +94,7 @@ if(ASI_CAN_VCAN_SENDER AND NOT TARGET app AND NROS_PLATFORM STREQUAL "freertos"
   target_include_directories(can_vcan_sender_obj PRIVATE
     $<TARGET_PROPERTY:controller_lib,INCLUDE_DIRECTORIES>)
   target_compile_definitions(can_vcan_sender_obj PRIVATE
-    $<TARGET_PROPERTY:controller_lib,COMPILE_DEFINITIONS>
-    # The SocketCAN backend (platform/freertos/freertos_can_socketcan.h)
-    # instead of the image's stub.
-    PLATFORM_FREERTOS_POSIX=1)
+    $<TARGET_PROPERTY:controller_lib,COMPILE_DEFINITIONS>)
   target_compile_features(can_vcan_sender_obj PRIVATE cxx_std_17)
   target_compile_options(can_vcan_sender_obj PRIVATE -Wall -Wextra -Wno-unused-parameter)
   # The generated nros config headers come from the same build steps
@@ -114,12 +112,15 @@ if(ASI_CAN_VCAN_SENDER AND NOT TARGET app AND NROS_PLATFORM STREQUAL "freertos"
     VERBATIM)
   # A plain host program with its own main(). On a board platform nano-ros
   # turns every add_executable into an image (the board's entry calls the
-  # program's renamed main, NanoRosAmentSurface.cmake, phase-518); the
-  # variable it sets around its own executables keeps the builtin here.
-  set(_NROS_IN_IMAGE_ADD_EXECUTABLE TRUE)
-  add_executable(can_vcan_sender $<TARGET_OBJECTS:can_vcan_sender_obj> "${_variant_c}")
-  unset(_NROS_IN_IMAGE_ADD_EXECUTABLE)
-  target_link_libraries(can_vcan_sender PRIVATE pthread)
+  # program's renamed main, phase-518); nano_ros_add_plain_executable is its
+  # stated way out (nano-ros issue 2678, PR 4016).
+  nano_ros_add_plain_executable(can_vcan_sender
+    $<TARGET_OBJECTS:can_vcan_sender_obj> "${_variant_c}")
+  # nano-ros's SocketCAN backend of the platform CAN frame driver: the
+  # library the freertos-posix image's entry links for its
+  # [image.<id>.can] device (cmake/NanoRosCanImage.cmake), so this program
+  # sends through the same backend. It opens vcan0 by name.
+  target_link_libraries(can_vcan_sender PRIVATE nros_can_socketcan pthread)
   set_target_properties(can_vcan_sender PROPERTIES
     LINKER_LANGUAGE CXX
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")

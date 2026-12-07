@@ -6,14 +6,18 @@
 # toolchain, so that no node package has to name one:
 #
 #   asi_common   headers (common/, platform/, and the message umbrella
-#                autoware/autoware_msgs/messages.hpp), the PLATFORM_* define, the
-#                FreeRTOS CONFIG_* mirror header, the newlib pthread shim on
-#                arm-none-eabi, and the support sources of each platform
-#                (Zephyr: network bring-up, SNTP resync, the entry's network
-#                hook, the Kconfig-gated diagnostics; FreeRTOS POSIX: the
-#                SI_DDS_INTERFACE network hook; bare-metal FreeRTOS: the wall
-#                clock).
-#   asi_eigen    Eigen 3, patched for arm-none-eabi where it has to be.
+#                autoware/autoware_msgs/messages.hpp), the newlib pthread
+#                shim on arm-none-eabi, and the support sources of each
+#                platform (Zephyr: the FVP's CAN UDP tunnel driver and the
+#                Kconfig-gated diagnostics; bare-metal FreeRTOS: the board
+#                wall-clock hook). It defines no platform macro: the
+#                headers and sources key off nano-ros's and the board's own
+#                facts (phase-15 P8). The wall clock is nano-ros's on
+#                every platform (phase-15 P5); on bare-metal FreeRTOS its
+#                source is the island's SNTP task behind nano-ros's `board`
+#                hook.
+#
+# Eigen is the `eigen` package's (src/eigen), not this one's.
 #
 # Everything is keyed off what the build already knows: a Zephyr build has
 # `zephyr_interface`, a FreeRTOS build has NROS_PLATFORM=freertos, and the
@@ -23,53 +27,51 @@ cmake_minimum_required(VERSION 3.22.1)
 project(asi_common LANGUAGES C CXX)
 
 set(_asi_zephyr FALSE)
-set(_asi_freertos FALSE)
 set(_asi_newlib_cross FALSE)
 if(TARGET zephyr_interface)
   set(_asi_zephyr TRUE)
 elseif(NROS_PLATFORM STREQUAL "freertos")
-  set(_asi_freertos TRUE)
   # Bare-metal FreeRTOS on a Cortex-R52 (mps3-an536, S32Z270): newlib, no
-  # pthreads, no wall clock. The POSIX simulator is a host build.
+  # pthreads. The POSIX simulator is a host build.
   if(CMAKE_SYSTEM_PROCESSOR STREQUAL "cortex-r52")
     set(_asi_newlib_cross TRUE)
   endif()
-else()
-  # A host configure (NROS_PLATFORM=posix): nano-ros's metadata probe, which
-  # compiles the controller's sources to count their entities. The headers
-  # take the FreeRTOS road there, as they did before this package existed.
-  set(_asi_freertos TRUE)
 endif()
+# Anything else is a host configure (NROS_PLATFORM=posix): nano-ros's metadata
+# probe, which compiles the controller's sources to count their entities, and
+# the census's `linux` images, which build and run them once.
 
-# --- asi_common: headers + platform defines ---------------------------------
+# --- asi_common: headers ------------------------------------------------------
 add_library(asi_common INTERFACE)
 target_include_directories(asi_common INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
+# The logger's compile-time floor (common/logger/logger.hpp): nano-ros's
+# RCLC_LOG_MIN_SEVERITY, 0 trace .. 6 none, numbered as the image's
+# log.max_level. A log_* call below it, and PROFILE_*, compile to nothing.
+# It is the image's log.max_level ([image.<id>] knobs.log.max_level), which
+# nano-ros resolves and hands to C/C++: on Zephyr as Kconfig's
+# CONFIG_NROS_LOG_MAX_LEVEL (autoconf.h), elsewhere as the compile definition
+# NROS_LOG_MAX_LEVEL on NanoRos::NanoRos (nano-ros issue 2952). The floor
+# names that symbol, so the island holds no level of its own.
 if(_asi_zephyr)
-  target_compile_definitions(asi_common INTERFACE PLATFORM_ZEPHYR=1)
-  # The FVP's newlib has no `fabsl`. BOARD is the Zephyr board name without
-  # its qualifiers (fvp_baser_aemv8r/fvp_aemv8r_aarch64/smp).
-  if(BOARD STREQUAL "fvp_baser_aemv8r")
-    target_compile_options(asi_common INTERFACE
-      "-Dfabsl(x)=((long double)fabs((double)(x)))")
-  endif()
+  target_compile_definitions(asi_common INTERFACE
+    RCLC_LOG_MIN_SEVERITY=CONFIG_NROS_LOG_MAX_LEVEL)
 else()
-  target_compile_definitions(asi_common INTERFACE PLATFORM_FREERTOS=1)
-  # platform_config.h reads a Kconfig-mirror header on FreeRTOS: the
-  # controller's FreeRTOS logger, network and CAN defaults (the CAN output is
-  # built in, so the mock CAN path stays exercised).
-  set(CONFIG_LOG_LEVEL 1)
-  set(CONFIG_LOG_THROTTLE_RATE 3)
-  set(CONFIG_NET_DHCPV4_INITIAL_DELAY_MAX 0)
-  set(CONFIG_ENABLE_SNTP OFF)
-  set(CONFIG_CONTROL_CMD_CAN_OUTPUT 1)
-  configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/platform/freertos/freertos_config_generated.h.in"
-    "${CMAKE_CURRENT_BINARY_DIR}/generated/freertos_config_generated.h")
-  target_include_directories(asi_common INTERFACE
-    "${CMAKE_CURRENT_BINARY_DIR}/generated"
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/platform/freertos")
+  target_compile_definitions(asi_common INTERFACE
+    RCLC_LOG_MIN_SEVERITY=NROS_LOG_MAX_LEVEL)
+endif()
+
+# The CAN control-command output (common/can/can_platform.hpp over nano-ros's
+# <nros/platform_can.h>). On Zephyr it is the Kconfig symbol
+# CONFIG_CONTROL_CMD_CAN_OUTPUT. Elsewhere it is always built: every board
+# links a frame driver backend (SocketCAN on the host-stack boards, whose
+# images name their device in [image.<id>.can]; nano-ros's weak fail-loud
+# defaults on the other boards, whose open returns ENOTSUP; the census mock
+# in a census or metadata-probe host build). The launch arg control_output
+# says whether it is used.
+if(NOT _asi_zephyr)
+  target_compile_definitions(asi_common INTERFACE CONFIG_CONTROL_CMD_CAN_OUTPUT=1)
 endif()
 
 if(_asi_newlib_cross)
@@ -92,18 +94,14 @@ endif()
 
 # --- Support sources ---------------------------------------------------------
 if(_asi_zephyr)
-  # Compiled into `app`: the one Zephyr target an application's code can link
-  # into the image (a zephyr_library() declared after find_package(Zephyr) is
-  # not), and where the strong nros_board_network_wait() below overrides the
-  # generated entry's weak one.
-  option(ASI_COMMON_ENTRY_HOOK
-    "the network hook a generated controller entry calls before nros::init" ON)
-  target_sources(app PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/common/net/network_config.cpp")
-  if(ASI_COMMON_ENTRY_HOOK)
+  # The FVP has no CAN controller: its CAN output is the island's UDP tunnel
+  # (one 48-byte datagram per three-frame command), the strong
+  # nros_platform_can_* symbols of this source. An object of `app`, as the
+  # frame driver's board hook asks (RFC-0132 D3); CONFIG_CAN is off then, so
+  # nano-ros's Zephyr backend is not linked beside it.
+  if(CONFIG_CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL)
     target_sources(app PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/src/common/clock/clock_resync.cpp"
-      "${CMAKE_CURRENT_SOURCE_DIR}/src/zephyr/board_network_hook.cpp")
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/zephyr/can_udp_tunnel_driver.cpp")
   endif()
   # Real-time evaluation Layer 1: the periodic statistics reporter,
   # self-registering through K_THREAD_DEFINE.
@@ -120,64 +118,20 @@ if(_asi_zephyr)
     target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/tracing/include)
   endif()
   target_link_libraries(app PRIVATE asi_common)
-elseif(NROS_PLATFORM STREQUAL "freertos" AND NOT _asi_newlib_cross)
-  # The FreeRTOS POSIX simulator: SI_DDS_INTERFACE, the run-time network
-  # selector, is a strong nros_board_network_wait() over the board runner's
-  # weak one. Linked as an OBJECT into each executable that links asi_common:
-  # from a static archive the linker would never pull it, the weak symbol
-  # being defined already.
-  add_library(asi_common_posix_hook OBJECT src/freertos_posix/si_dds_interface.cpp)
-  target_link_libraries(asi_common_posix_hook PRIVATE asi_common)
-  nros_link_runtime_umbrella(asi_common_posix_hook PRIVATE CANDIDATES NanoRos::NanoRosCpp)
-  target_compile_features(asi_common_posix_hook PRIVATE cxx_std_17)
-  target_link_libraries(asi_common INTERFACE $<TARGET_OBJECTS:asi_common_posix_hook>)
 elseif(_asi_newlib_cross)
-  # No wall clock on bare-metal FreeRTOS: nano-ros reports none and newlib's
-  # _gettimeofday answers garbage, so every stamped command would be garbage.
-  # This supplies one (SNTP epoch + the monotonic platform clock). The POSIX
-  # simulator has the host clock.
-  add_library(asi_common_freertos STATIC src/platform/freertos/wall_clock.cpp)
-  target_link_libraries(asi_common_freertos PUBLIC asi_common)
-  # FreeRTOS and lwIP headers: the board's, carried by the nano-ros runtime
-  # a C++ component links.
-  nros_link_runtime_umbrella(asi_common_freertos PUBLIC CANDIDATES NanoRos::NanoRosCpp)
-  target_compile_features(asi_common_freertos PUBLIC cxx_std_17)
-  target_link_libraries(asi_common INTERFACE asi_common_freertos)
-  target_compile_definitions(asi_common INTERFACE ASI_FREERTOS_WALL_CLOCK=1)
-endif()
-
-# --- asi_eigen ---------------------------------------------------------------
-# Eigen 3.4 psincos on arm-none-eabi ILP32: newlib types int32_t as `long`, so
-# Eigen's NEON integer-packet specialisations never match psincos_float's
-# plain-`int` scratch buffer and the generic fallback fails to compile. Patch
-# a COPY of the host Eigen at configure time and put it before the system
-# tree.
-add_library(asi_eigen INTERFACE)
-if(NOT EIGEN3_INCLUDE_DIR)
-  find_package(Eigen3 QUIET)
-  if(NOT EIGEN3_INCLUDE_DIR AND TARGET Eigen3::Eigen)
-    get_target_property(EIGEN3_INCLUDE_DIR Eigen3::Eigen INTERFACE_INCLUDE_DIRECTORIES)
-  endif()
-endif()
-if(EIGEN3_INCLUDE_DIR)
-  if(_asi_newlib_cross)
-    find_package(Patch REQUIRED)
-    set(_eigen_patched_dir "${CMAKE_CURRENT_BINARY_DIR}/eigen-patched")
-    set(_eigen_patch "${CMAKE_CURRENT_SOURCE_DIR}/patches/eigen-psincos-int32.patch")
-    if(NOT EXISTS "${_eigen_patched_dir}/.patched")
-      file(REMOVE_RECURSE "${_eigen_patched_dir}")
-      file(COPY "${EIGEN3_INCLUDE_DIR}/Eigen" DESTINATION "${_eigen_patched_dir}")
-      execute_process(
-        COMMAND ${Patch_EXECUTABLE} -p1 -d "${_eigen_patched_dir}"
-        INPUT_FILE "${_eigen_patch}"
-        RESULT_VARIABLE _eigen_patch_rc)
-      if(NOT _eigen_patch_rc EQUAL 0)
-        message(FATAL_ERROR
-          "asi_common: failed to apply ${_eigen_patch} to Eigen at ${_eigen_patched_dir}")
-      endif()
-      file(WRITE "${_eigen_patched_dir}/.patched" "")
-    endif()
-    target_include_directories(asi_eigen INTERFACE "${_eigen_patched_dir}")
-  endif()
-  target_include_directories(asi_eigen INTERFACE "${EIGEN3_INCLUDE_DIR}")
+  # nano-ros's `board` wall-clock hook (nros_board_wall_clock_ns), which the
+  # bare-metal images' [knobs.clock] source = "board" asks for: the island's
+  # SNTP task over lwIP. nano-ros ships no default, and the one reference is
+  # in a nano-ros archive, so the hook must be an object of the image
+  # (RFC-0141 D2's link rule): an object library whose objects ride
+  # asi_common's interface onto every executable linking it. An image that
+  # does not select `board` (the test programs) never calls it.
+  add_library(asi_common_board_clock OBJECT
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/freertos/board_wall_clock.cpp")
+  # FreeRTOS and lwIP headers: the board's, carried by the nano-ros runtime a
+  # C++ component links.
+  nros_link_runtime_umbrella(asi_common_board_clock PRIVATE CANDIDATES NanoRos::NanoRosCpp)
+  target_compile_features(asi_common_board_clock PRIVATE cxx_std_17)
+  target_link_libraries(asi_common INTERFACE $<TARGET_OBJECTS:asi_common_board_clock>)
+  add_dependencies(asi_common asi_common_board_clock)
 endif()

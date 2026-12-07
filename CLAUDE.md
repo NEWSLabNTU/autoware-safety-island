@@ -36,12 +36,14 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
     controller_bringup/      system.toml (images, sched tasks, knob rows) + launch
                              file + contract; zephyr/ = the Zephyr images'
                              os_config fragments (prj-*.conf, overlays)
-    s32z270_zephyr_board/    Workspace board package (S32Z270 on Zephyr)
     s32z2_board_glue/        NXP S32Z2 FreeRTOS board glue
-    autoware/                autoware_controller_libs: vendored Autoware controllers
-                             (MPC, PID) and utility libraries
+    autoware/                Vendored Autoware packages, one ament package each as
+                             upstream (MPC, PID, follower base, motion, universe and
+                             vehicle-info utils, interpolation)
+    eigen/                   The island's Eigen 3.4.0 headers (psincos patch for
+                             arm-none-eabi applied); find_package(Eigen3) finds it
     asi_common/              Platform layer: include/{common,platform}, message
-                             umbrella, support sources, pthread shim, Eigen patch;
+                             umbrella, support sources, pthread shim;
                              a Zephyr module for the application's Kconfig
                              symbols (zephyr/module.yml, zephyr/Kconfig)
   test/                      Test programs; test/zephyr_app = their west
@@ -60,27 +62,49 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
 
 ## Build & test commands
 
-- `scripts/bootstrap-asi.sh` provisions a host; the devcontainer does the
-  same (`./launch-dev-container.sh`).
+- `scripts/bootstrap-asi.sh` provisions a host (west workspace, then
+  `nros setup --workspace` for every image's toolchains and `nros doctor`);
+  the devcontainer does the same (`./launch-dev-container.sh`).
+- Messages come from the ROS 2 + Autoware install: source its setup.bash
+  before building (`. /opt/autoware/setup.bash` in the devcontainer; CI's
+  `source_ament_env`).
 - The nros CLI is the released nano-ros that
   `actuation_module/nros-toolchain.toml` pins (installed into `~/.nros` on
   first use, `scripts/nros-cli.sh`); `modules/nros` and `west.yml` pin the
-  same release's tag commit. `--dev-cli` / `NROS_DEV_CLI=1` builds the CLI
-  from `modules/nros` instead, for unreleased nano-ros (branch
-  `nano-ros-next`).
+  same release's tag commit; any other checkout is refused. Unreleased
+  nano-ros is pinned as a dated nightly (`version = "nightly-<date>"`,
+  branch `nano-ros-next`), never built from source.
 - `./build.sh --platform zephyr-fvp|zephyr-s32z|freertos-posix|freertos-an536|freertos-s32z2 -d <dir>`
   runs `nros build <image>` (images in controller_bringup/system.toml; on
   the FVP `--network tap`, `--trace-stats`, `--trace`, `--trace-ring` pick
   the `fvp-tap*` / `*-stats` / `*-trace*` image). Sizing is knob rows in
   system.toml, never exported variables (an exported one wins over a row).
-- `./build.sh --unit-test | --dds-publisher | --dds-subscriber |
-  --can-output-test | --dds-loopback-test` build one Zephyr test program with
-  `west build` of test/zephyr_app (the controller images' fragments plus its
-  own); use one `-d` per program.
+- The unit and DDS loopback tests are images on every board:
+  `nros run unit_test_bringup:<board> --expect ... --forbid ...` (and
+  `dds_loopback_test_bringup:<board>`, its `fvp-aemv8r-smp-stats` image,
+  and the FVP-only `can_output_test_bringup:fvp-aemv8r-smp`;
+  src/test_bringup; on Zephyr the entry is
+  src/asi_tests/asi_<program>_zephyr, a west application, whose
+  `nano_ros_add_executable` states no DEPLOY).
+- `./build.sh --dds-publisher | --dds-subscriber | --can-output-test |
+  --dds-loopback-test` build one Zephyr test program with `west build` of
+  test/zephyr_app (the controller images' fragments plus its own); use one
+  `-d` per program.
 - CI lanes run locally as `.github/scripts/run-freertos-posix-ci.sh`,
-  `run-freertos-an536-ci.sh` and `run-zephyr-fvp-ci.sh` from the repo root.
+  `run-freertos-an536-ci.sh` and `run-zephyr-fvp-ci.sh` from the repo root
+  (plus the network tests below).
   Unset `CYCLONEDDS_URI`, `ROS_DOMAIN_ID` and `RMW_IMPLEMENTATION` first: an
   inherited Cyclone config changes the POSIX smoke's interface line.
+- Network tests need no sudo or password: `scripts/run-in-netns.sh
+  [--vcan] [--tap] [--root] -- <cmd>` runs <cmd> in a throwaway container
+  (`docker run --rm --cap-add NET_ADMIN --device /dev/net/tun --network
+  none`) with vcan0 / tap0 made inside it; the host's interfaces (its own
+  vcan0 too) are never touched. The vcan roundtrip is
+  `.github/scripts/run-freertos-vcan-ci.sh`, the FVP tap tunnel
+  `.github/scripts/run-zephyr-fvp-tap-ci.sh` (set `ARMFVP_BIN_PATH`). CI runs
+  both in its job containers (`ASI_NETNS_DIRECT=1`, NET_ADMIN in the job's
+  options). Never `--privileged`, never host network with NET_ADMIN, never a
+  tap or vcan on the host.
 - Host tests: `cmake -S actuation_module/test/host -B build/host-tests`.
 - Docs: `python3 -m pip install -r documentation/requirements.txt`, then
   `sphinx-build -b html documentation documentation/_build/html`.
@@ -94,8 +118,9 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
 - 2-space indentation in CMake and nearby C/C++.
 - `snake_case` for files, functions, locals. `PascalCase` only where matching
   existing Autoware or message types.
-- Platform-specific code behind `platform_*` interfaces; gate with
-  `PLATFORM_ZEPHYR` / FreeRTOS-specific paths.
+- Platform-specific code behind nano-ros or std facilities, or Kconfig /
+  board facts. asi_common defines no `PLATFORM_ZEPHYR` / `PLATFORM_FREERTOS`
+  (phase-15 P5, P6); add none.
 - Keep SPDX copyright headers in new source + docs files.
 
 ## nano-ros branch context

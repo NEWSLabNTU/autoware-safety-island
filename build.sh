@@ -53,18 +53,19 @@ function usage() {
   echo -e "${GREEN}                         documentation/design/rt_evaluation_zephyr.rst.${NC}"
   echo -e "${GREEN}    --run              ${NC}Zephyr only: start the model for an already-built -d"
   echo -e "${GREEN}                         directory, in the same environment the build had.${NC}"
-  echo -e "${GREEN}    --dev-cli          ${NC}Build the nros CLI from modules/nros (NROS_DEV_CLI=1)"
-  echo -e "${GREEN}                         instead of the release actuation_module/nros-toolchain.toml pins.${NC}"
   echo -e "${GREEN}    -c                 ${NC}Clean all builds and exit."
   echo -e "${GREEN}    -h                 ${NC}Display the usage and exit."
   echo ""
   echo -e "${GREEN}    Optional arguments to build test programs:${NC}"
-  echo -e "${GREEN}    --unit-test        ${NC}Build unit test program."
+  echo -e "${GREEN}    --unit-test        ${NC}(retired: an image on every board, nros run unit_test_bringup:<board>)"
   echo -e "${GREEN}    --dds-publisher    ${NC}Build DDS publisher test program."
   echo -e "${GREEN}    --dds-subscriber   ${NC}Build DDS subscriber test program."
   echo -e "${GREEN}    --can-output-test  ${NC}Build CAN output test program (freertos-posix: the"
   echo -e "${GREEN}                       ${NC}controller image plus the can_vcan_sender host program)."
-  echo -e "${GREEN}    --dds-loopback-test${NC}Build Zephyr DDS loopback test program."
+  echo -e "${GREEN}    --dds-loopback-test${NC}Build the Zephyr DDS loopback test program (for the"
+  echo -e "${GREEN}                       ${NC}--trace* / --trace-stats variants)."
+  echo -e "${GREEN}                       ${NC}The unit and DDS loopback tests are images on every board:"
+  echo -e "${GREEN}                       ${NC}actuation_module/src/test_bringup (nros run <program>_bringup:<board>)."
   echo ""
   echo -e "${GREEN}    Runtime target matrix:${NC}"
   echo -e "    zephyr-fvp       Zephyr on Arm FVP for local validation / AVH."
@@ -119,12 +120,6 @@ function parse_args() {
         require_arg "$1" "${2:-}"
         NETWORK_PROFILE="$2"
         shift 2
-        ;;
-      --dev-cli)
-        # Build the nros CLI from modules/nros instead of the pinned release
-        # (scripts/nros-cli.sh): for nano-ros changes no release has yet.
-        export NROS_DEV_CLI=1
-        shift
         ;;
       --run)
         # Start the model for an ALREADY-BUILT -d directory, in the same
@@ -296,22 +291,21 @@ function require_nros_checkout() {
   fi
 }
 
-# Phase 5 W1 — messages resolve from the AMENT environment (the vendored
-# msg_ros/ copies are gone). A sourced ROS 2 + Autoware env wins; otherwise
-# compose existence-gated defaults (/opt/ros/humble + the newest
-# /opt/autoware/<ver>, which is the devcontainer layout too), then verify the
-# packages the codegen needs actually resolve so the failure is one clear
-# message here instead of a cmake FATAL_ERROR four levels down.
-# The nros CLI: the released one actuation_module/nros-toolchain.toml pins,
-# or (NROS_DEV_CLI=1) one built from modules/nros. See scripts/nros-cli.sh.
+# The nros CLI: the released one actuation_module/nros-toolchain.toml pins.
+# See scripts/nros-cli.sh.
 # shellcheck source=scripts/nros-cli.sh
 . "${ROOT_DIR}/scripts/nros-cli.sh"
 
-# Message-source resolution (AMENT_PREFIX_PATH). Sourced rather than inline so
-# the FVP CI script resolves the SAME prefixes before `west build --target run`
-# re-enters cmake.
-# shellcheck source=scripts/ament-env.sh
-. "${ROOT_DIR}/scripts/ament-env.sh"
+# The message sources (AMENT_PREFIX_PATH): the caller's sourced ROS 2 and
+# Autoware environment, as for any ROS build (`. /opt/autoware/setup.bash` in
+# the devcontainer). nano-ros generates the bindings from it and names a
+# missing package itself.
+function require_ament_env() {
+  if [ -z "${AMENT_PREFIX_PATH:-}" ]; then
+    echo -e "${RED}AMENT_PREFIX_PATH is empty: source your ROS 2 Humble + Autoware setup.bash (devcontainer: . /opt/autoware/setup.bash).${NC}" 1>&2
+    exit 1
+  fi
+}
 
 # --run: start the model for an ALREADY-BUILT -d directory. Needs only the
 # build dir and ARMFVP_BIN_PATH, so it runs BEFORE anything that touches
@@ -359,58 +353,24 @@ function run_zephyr_model() {
 }
 
 # The Zephyr environment every Zephyr build gets: the host nros CLI (on
-# PATH, scripts/nros-cli.sh), the message prefixes, nano-ros's checkout, and the FVP
-# model flags. Shared by the controller images and the test programs.
+# PATH, scripts/nros-cli.sh), the message prefixes and nano-ros's checkout.
+# Shared by the controller images and the test programs. The FVP model
+# parameters are not here: a controller image's come from its rows
+# (build_zephyr_controller), a test program's from build_zephyr_test.
 function zephyr_env() {
   require_nros_checkout
-  # This repo's Zephyr patches (patches/zephyr): a fresh checkout or a
-  # provisioning run leaves them out, and a trace image does not link
-  # without 0002. Idempotent; a conflicting patch stops the build.
-  "${ROOT_DIR}/scripts/apply-zephyr-patches.sh" "${ROOT_DIR}/zephyr"
   nros_cli_select || exit 1
   NROS_CLI_BIN="${NROS_CLI}"
-  if [ "${NROS_CLI_MODE}" = "release" ]; then
-    # The Zephyr module's Cyclone DDS is a checkout source in the release's
-    # tree, provisioned on first use (with --dev-cli it is modules/nros's
-    # submodule). Idempotent.
-    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source cyclonedds-src ) || exit 1
-  fi
+  # The Zephyr module's Cyclone DDS is a checkout source in the release's
+  # tree, provisioned on first use. Idempotent.
+  ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source cyclonedds-src ) || exit 1
   # CMAKE_PREFIX_PATH stays cleared (host ROS cmake packages must not leak
   # into the cross build); AMENT_PREFIX_PATH resolves the messages.
   export CMAKE_PREFIX_PATH=""
-  resolve_ament_env
+  require_ament_env
   # The Zephyr module resolves the codegen tool and the SDK store through the
   # CLI on PATH, and nano-ros's checkout through NROS_REPO_DIR.
   export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
-
-  # The FVP's SMSC 91C111 ethernet model defaults to disabled
-  # (bp.smsc_91c111.enabled=0); without it Zephyr's eth_smsc91x probe fails
-  # ("Identification value not in BSR", MAC 00:00:00:00:00:00) and the net
-  # stack times out waiting for the interface. Enable it for every FVP run;
-  # promiscuous so the guest sees DDS multicast frames off the host bridge.
-  # armfvp.cmake reads ARMFVP_EXTRA_FLAGS from the environment at CONFIGURE
-  # time and bakes it into the `run` target, which `--run` replays.
-  export ARMFVP_EXTRA_FLAGS="${ARMFVP_EXTRA_FLAGS:-} -C bp.smsc_91c111.enabled=1 -C bp.smsc_91c111.promiscuous=1"
-  if [ "${NETWORK_PROFILE}" = "tap" ]; then
-    local fvp_tap_interface="${FVP_TAP_INTERFACE:-tap0}"
-    export ARMFVP_EXTRA_FLAGS="${ARMFVP_EXTRA_FLAGS} -C bp.hostbridge.userNetworking=0 -C bp.hostbridge.interfaceName=${fvp_tap_interface}"
-  fi
-  if [ "${TRACE_ENABLED}" = "1" ]; then
-    # -d may be relative or absolute, so resolve rather than prefix ROOT_DIR.
-    local trace_out="${TRACE_OUT_FILE:-$(realpath -m "${BUILD_DIR}")/trace.ctf}"
-    mkdir -p "$(dirname "${trace_out}")"
-    # board.cmake aims every FVP PL011 at stdout (out_file=-); send uart1 to a
-    # file instead so the CTF octet stream is not interleaved with the console.
-    export ARMFVP_EXTRA_FLAGS="${ARMFVP_EXTRA_FLAGS} -C bp.pl011_uart1.out_file=${trace_out}"
-    echo -e "${GREEN}Tracing enabled: CTF stream -> ${trace_out}${NC}"
-  fi
-  if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
-    # The S32Z270 board is this workspace's package
-    # (src/s32z270_zephyr_board). `nros build` finds it, but the configure it
-    # spawns asks `nros dev image board-facts`, which looks only in nano-ros's
-    # catalog and this path (re-checked at nano-ros 5b9e8844a4, after PR 3709).
-    export NROS_EXTRA_BOARD_PATH="${ROOT_DIR}/actuation_module/src/s32z270_zephyr_board${NROS_EXTRA_BOARD_PATH:+:${NROS_EXTRA_BOARD_PATH}}"
-  fi
 }
 
 # The bringup image a controller build is: [image.<id>] in
@@ -444,33 +404,38 @@ function zephyr_image_id() {
 function build_zephyr_controller() {
   local image
   image="$(zephyr_image_id)"
+  # The FVP model parameters are the image's: fvp-aemv8r-smp's
+  # [board.run.fvp] params (the SMSC 91C111 NIC, promiscuous), then the
+  # image's [image.<id>.run] nic (the tap images: tap0) and run.fvp params
+  # (the trace images: uart1 into trace.ctf). nros build hands them to
+  # armfvp.cmake at configure (nano-ros issue 2629), and `--run` replays the
+  # run target it writes. So the TAP name is the rows' too.
+  if [ "${NETWORK_PROFILE}" = "tap" ] && [ "${FVP_TAP_INTERFACE:-tap0}" != "tap0" ]; then
+    echo -e "${RED}FVP_TAP_INTERFACE=${FVP_TAP_INTERFACE}: a controller image names its TAP in${NC}" 1>&2
+    echo -e "${RED}controller_bringup/system.toml ([image.${image}] run.nic); change it there.${NC}" 1>&2
+    exit 1
+  fi
+  if [ "${TRACE_ENABLED}" = "1" ] && [ "${TRACE_RING_ENABLED}" != "1" ]; then
+    echo -e "${GREEN}Tracing enabled: CTF stream -> $(realpath -m "${BUILD_DIR}")/trace.ctf${NC}"
+  fi
   echo -e "${GREEN}Building Zephyr controller image (nros build ${image})...${NC}"
   local build_dir
   build_dir="$(realpath -m "${BUILD_DIR}")"
   # West's own options go before the CMake ones; nros build routes each.
   local native=(-d "${build_dir}" -p auto
     -DEXTRA_CFLAGS=-Wno-error -DEXTRA_CXXFLAGS=-Wno-error)
-  # The CMake road's own lookup of the nros CLI, stated so a build directory
-  # configured with the other CLI (release vs --dev-cli) does not keep it
-  # from its cache.
-  native+=(-D_NANO_ROS_CODEGEN_TOOL="${NROS_CLI_BIN}")
-  if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
-    # The board's revision: the descriptor names the board, the revision is a
-    # build fact (the D-revision overlay routes the console to uart9).
-    native+=(-DBOARD_REVISION=D)
-  fi
   ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI_BIN}" build "${image}" --zephyr-workspace "${ROOT_DIR}" -- "${native[@]}" )
+      "${NROS_CLI_BIN}" build "controller_bringup:${image}" -- "${native[@]}" )
 }
 
-# The Zephyr test programs (--unit-test, --dds-publisher, --dds-subscriber,
+# The Zephyr test programs (--dds-publisher, --dds-subscriber,
 # --can-output-test, --dds-loopback-test): hand-written main()s, built by
 # their own west application, actuation_module/test/zephyr_app (nano-ros's
 # "A Zephyr app you build with west": no bringup image, no generated entry),
 # one program per build. They take the controller images' Kconfig
 # fragments, so a test runs on the configuration the controller ships with.
 function build_zephyr_test() {
-  local tests=("" unit_test dds_pub dds_sub can_output_test dds_loopback_test)
+  local tests=("" "" dds_pub dds_sub can_output_test dds_loopback_test)
   local test="${tests[${BUILD_TEST_FLAG}]}"
   echo -e "${GREEN}Building Zephyr test program ${test}...${NC}"
   local app="${ROOT_DIR}/actuation_module/test/zephyr_app"
@@ -483,8 +448,13 @@ function build_zephyr_test() {
     board_id="s32z270dc2_rtu0_r52@D"
     confs=("${app}/nano_ros.conf" "${zconf}/prj-s32z.conf")
   fi
+  # The network the FVP controller images state in a board network file
+  # (controller_bringup/zephyr/net-fvp.toml, net-fvp-tap.toml), as nros build
+  # renders it; the S32Z states its own (prj-s32z.conf).
   if [ "${NETWORK_PROFILE}" = "tap" ]; then
-    confs+=("${zconf}/prj-fvp-tap.conf")
+    confs+=("${zconf}/prj-fvp-tap.conf" "${app}/net-fvp-tap.conf")
+  elif [ "${BUILD_PLATFORM}" != "zephyr-s32z" ]; then
+    confs+=("${app}/net-fvp.conf")
   fi
   local overlays=()
   if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${NETWORK_PROFILE}" = "tap" ]; then
@@ -510,17 +480,38 @@ function build_zephyr_test() {
   # A test program is no bringup image, so it has no knob rows: the sizing
   # the controller images state in system.toml reaches it from the
   # environment, the same values (an exported value wins over a row).
-  export NROS_MAX_PARAMETERS="${NROS_MAX_PARAMETERS:-164}"
+  export NROS_PARAMS_MAX_PARAMETERS="${NROS_PARAMS_MAX_PARAMETERS:-164}"
   export NROS_EXECUTOR_MAX_CBS="${NROS_EXECUTOR_MAX_CBS:-16}"
-  export NROS_SUBSCRIPTION_BUFFER_SIZE="${NROS_SUBSCRIPTION_BUFFER_SIZE:-16384}"
+  export NROS_EXECUTOR_SUBSCRIPTION_BUFFER_BYTES="${NROS_EXECUTOR_SUBSCRIPTION_BUFFER_BYTES:-16384}"
   if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
-    export NROS_ZEPHYR_HEAP_SIZE="${NROS_ZEPHYR_HEAP_SIZE:-2097152}"
+    export NROS_MEMORY_HEAP_BYTES="${NROS_MEMORY_HEAP_BYTES:-2097152}"
   else
-    export NROS_ZEPHYR_HEAP_SIZE="${NROS_ZEPHYR_HEAP_SIZE:-8388608}"
+    export NROS_MEMORY_HEAP_BYTES="${NROS_MEMORY_HEAP_BYTES:-8388608}"
+  fi
+
+  # The FVP model parameters. A test program is no bringup image, so it has
+  # no board or image rows to take them from (nros build hands those to a
+  # controller image); state them here, as a cache list armfvp.cmake appends
+  # to the run target. Always passed, so a dropped one leaves the cache.
+  # The SMSC 91C111 NIC is off by default and Zephyr's eth_smsc91x probe
+  # fails without it; promiscuous lets the guest see DDS multicast.
+  local fvp_params=(-C bp.smsc_91c111.enabled=1 -C bp.smsc_91c111.promiscuous=1)
+  if [ "${NETWORK_PROFILE}" = "tap" ]; then
+    fvp_params+=(-C bp.hostbridge.userNetworking=0
+      -C "bp.hostbridge.interfaceName=${FVP_TAP_INTERFACE:-tap0}")
+  fi
+  if [ "${TRACE_ENABLED}" = "1" ]; then
+    # board.cmake aims every FVP PL011 at stdout (out_file=-); send uart1 to a
+    # file instead so the CTF octet stream is not interleaved with the console.
+    local trace_out
+    trace_out="$(realpath -m "${BUILD_DIR}")/trace.ctf"
+    fvp_params+=(-C "bp.pl011_uart1.out_file=${trace_out}")
+    echo -e "${GREEN}Tracing enabled: CTF stream -> ${trace_out}${NC}"
   fi
 
   local build_args=(
     -DASI_TEST="${test}"
+    -DARMFVP_EXTRA_FLAGS="$(IFS=';'; echo "${fvp_params[*]}")"
     -D_NANO_ROS_CODEGEN_TOOL="${NROS_CLI_BIN}"
     -DEXTRA_CFLAGS="-Wno-error"
     -DEXTRA_CXXFLAGS="-Wno-error"
@@ -540,6 +531,10 @@ function build_zephyr_actuation_module() {
   if [ "${ZEPHYR_RUN_ONLY:-0}" = "1" ]; then
     run_zephyr_model
     return
+  fi
+  if [ "${BUILD_TEST_FLAG}" = "1" ]; then
+    echo -e "${RED}the unit test is an image: nros run unit_test_bringup:fvp-aemv8r-smp --expect '=== All Tests Passed ===' (actuation_module/src/test_bringup/unit_test).${NC}" 1>&2
+    exit 1
   fi
   zephyr_env
   if [ "${BUILD_TEST_FLAG}" = "0" ]; then
@@ -565,15 +560,16 @@ function build_freertos_nros() {
   local label="$2"
   local artifact_name="$3"
   echo -e "${GREEN}Building FreeRTOS ${label} runtime (nros build ${image})...${NC}"
-  # The test programs are the Zephyr lane's, with one exception: on the POSIX
-  # simulator --can-output-test also builds can_vcan_sender, the host SocketCAN
-  # sender actuation_module/test/run-vcan-roundtrip.sh drives (beside the
-  # controller image, which it does not replace).
+  # The FreeRTOS test programs are images of their own (src/test_bringup),
+  # built and run by `nros run`, not by this script. One exception: on the
+  # POSIX simulator --can-output-test also builds can_vcan_sender, the host
+  # SocketCAN sender actuation_module/test/run-vcan-roundtrip.sh drives (beside
+  # the controller image, which it does not replace).
   local vcan_sender=0
   if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${image}" = "freertos-posix" ]; then
     vcan_sender=1
   elif [ "${BUILD_TEST_FLAG}" != "0" ]; then
-    echo -e "${RED}test programs are Zephyr-lane only (freertos-posix takes --can-output-test); this lane builds the controller image${NC}" 1>&2
+    echo -e "${RED}on FreeRTOS a test program is an image: nros run <program>_bringup:<board> --expect <line> (actuation_module/src/test_bringup). freertos-posix takes --can-output-test.${NC}" 1>&2
     exit 1
   fi
   # The domain is the image's ([image.<id>] domain_id), rendered into the
@@ -586,8 +582,8 @@ function build_freertos_nros() {
   require_nros_checkout
   nros_cli_select || exit 1
   local nros_cli_bin="${NROS_CLI}"
-  if [ "${NROS_CLI_MODE}" = "release" ] && [ "${image#freertos-posix}" = "${image}" ]; then
-    # On the release path a cross board's sources (FreeRTOS kernel, lwIP, the
+  if [ "${image#freertos-posix}" = "${image}" ]; then
+    # A cross board's sources (FreeRTOS kernel, lwIP, the
     # Cyclone DDS tree) come from the SDK store, not modules/nros's
     # submodules: provision the image's board the way the nano-ros book does
     # (`nros setup <board> --rmw cyclonedds`). Idempotent. The posix images
@@ -606,7 +602,7 @@ function build_freertos_nros() {
         "${nros_cli_bin}" setup "${board}" --rmw cyclonedds ) || exit 1
   fi
   export CMAKE_PREFIX_PATH=""
-  resolve_ament_env
+  require_ament_env
   export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
   # The cross toolchain (the ARMv8-R boards) is the SDK store's pinned
@@ -617,10 +613,6 @@ function build_freertos_nros() {
   # Native arguments to the CMake configure nros build drives. The build
   # type is the image's `profile` (system.toml).
   local native=()
-  # The CMake road's own lookup of the nros CLI: stated, so a build directory
-  # configured with the other CLI (release vs NROS_DEV_CLI=1) does not keep it
-  # from its cache.
-  native+=(-D_NANO_ROS_CODEGEN_TOOL="${nros_cli_bin}")
   # The kernel and its port are provisioning facts, passed on only when the
   # machine states them: by default the board uses nano-ros's pinned kernel
   # and the upstream GCC/ARM_CRx_No_GIC port (link-complete). NXP hardware
@@ -644,10 +636,12 @@ function build_freertos_nros() {
     fi
   fi
 
+  # Qualified: the test programs' bringups (src/test_bringup) name images
+  # after their boards too, so a bare `freertos-posix` is ambiguous.
   local log
   log="$(mktemp)"
   ( cd "${ROOT_DIR}/actuation_module" && \
-      "${nros_cli_bin}" build "${image}" -- "${native[@]}" ) 2>&1 | tee "${log}"
+      "${nros_cli_bin}" build "controller_bringup:${image}" -- "${native[@]}" ) 2>&1 | tee "${log}"
   local rc=${PIPESTATUS[0]}
   if [ "${rc}" != "0" ]; then
     rm -f "${log}"
@@ -699,9 +693,8 @@ function build_freertos_s32z2_nros() {
 
 # The EMULATED Cortex-R52 image (QEMU mps3-an536). Same CPU and kernel port as
 # the S32Z2 image, but nothing is licensed or hardware-gated: the board bundle
-# carries startup, GICv3, tick and the LAN9118 netif, so this image BOOTS:
-#   qemu-system-arm -machine mps3-an536 -nographic \
-#       -semihosting-config enable=on,target=native -kernel <image>
+# carries startup, GICv3, tick and the LAN9118 netif, so this image BOOTS
+# (QEMU from the SDK store): `nros run controller_bringup:an536`.
 function build_freertos_an536_nros() {
   build_freertos_nros an536 "AN536 (emulated R52)" actuation_an536_entry
 }

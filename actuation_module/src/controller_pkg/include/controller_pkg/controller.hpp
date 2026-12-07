@@ -47,7 +47,7 @@ namespace controller_pkg {
 /// behaviour — the 5 subscriptions, 3 publishers, timer, MPC + PID
 /// controllers — comes from the base class; the node name and topic
 /// strings are sourced from `controller_pkg/node_identity.hpp`.
-/// Phase 242.5 (RFC-0044). The vendored base is now `rclcpp::NodeWithTimers<1>` (an
+/// Phase 242.5 (RFC-0044). The vendored base is `rclcpp::Node` (an
 /// IS-A-node, construct-with-handle component). `controller_pkg::Controller`
 /// inherits the base's `explicit Controller(rclcpp::NodeHandle)` ctor so the
 /// generated Zephyr Entry carrier can placement-new it with the executor handle.
@@ -64,12 +64,19 @@ class Controller final
     /// 5 subscriptions + 3 publishers + control timer, "Started"/"Live" once
     /// construction (entity creation) succeeded — a ctor throw ends the boot
     /// before the markers, which is exactly the failure CI should catch.
+    ///
+    /// The island's banner leads them, on every image: it used to be printed
+    /// by a board network hook (Zephyr's, and bare-metal FreeRTOS's until its
+    /// wall clock moved to nano-ros's `board` source, phase-15 P5).
     explicit Controller(rclcpp::NodeHandle handle)
         : ::autoware::motion::control::trajectory_follower_node::Controller(
-              (common::logger::log_info("Starting Controller Node...\n"), handle))
+              (log_success("-----------------------------------------"),
+               log_success("ARM - Autoware: Actuation Safety Island"),
+               log_success("-----------------------------------------"),
+               log_info("Starting Controller Node...\n"), handle))
     {
-        common::logger::log_success("Controller Node Started\n");
-        common::logger::log_success("Actuation Safety Island is Live\n");
+        log_success("Controller Node Started\n");
+        log_success("Actuation Safety Island is Live\n");
     }
 };
 

@@ -51,8 +51,11 @@ select_lane() {
     ISLAND_LOG="${LOG_DIR}/tap-demo-an536.log"
     ISLAND_PID_FILE="${LOG_DIR}/tap-demo-an536.pid"
     TAP_IF="tap1"
-    # Must match ASI_SNTP_SERVER_IP/PORT baked into the image
-    # (src/platform/freertos/wall_clock.cpp) — the image's gateway.
+    # The image's gateway. The an536 image takes its epoch from SNTP at its
+    # gateway, port 12123 (nano-ros's `board` wall-clock source over the
+    # island's SNTP task, phase-15 P5), and stamps boot-relative when nothing
+    # answers within 6 s: the responder must listen on the gateway address
+    # the image was built with.
     TAP_HOST_IP="192.0.3.1"
     SNTP_PORT="12123"
     # docker-compose.posix.yaml is misnamed for this use — what it actually
@@ -66,9 +69,8 @@ select_lane() {
     ISLAND_LOG="${LOG_DIR}/tap-demo-fvp.log"
     ISLAND_PID_FILE="${LOG_DIR}/tap-demo-fvp.pid"
     TAP_IF="tap0"
-    # Must match CONFIG_SNTP_SERVER_ADDRESS in
-    # actuation_module/src/controller_bringup/zephyr/prj-fvp-tap.conf (the
-    # [image.fvp-tap] fragment) -- without an epoch the
+    # Must match knobs.sntp.server of the [image.fvp-tap*] rows in
+    # actuation_module/src/controller_bringup/system.toml -- without an epoch the
     # island stamps from 1970 and vehicle_cmd_gate rejects the commands as
     # stale, so autonomous mode never actuates.
     TAP_HOST_IP="192.168.10.1"

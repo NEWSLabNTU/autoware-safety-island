@@ -1,26 +1,56 @@
 #!/usr/bin/env bash
 # Shared helpers for runtime CI phases.
-# Each runtime workflow step sources this file once at the top.
+# Each runtime workflow step sources this file once at the top. No helper
+# starts an image or greps its console: every run is `nros run <image>
+# --expect <line>... [--forbid <line>]` (phase-15 P10). require_stack_headroom
+# reads numbers out of a console nros run already graded and teed.
 #
 # Usage:
 #   source .github/scripts/ci-helpers.sh
-#   run_with_timeout <binary> <log_path> <timeout_seconds>
-#   run_command_with_timeout <log_path> <timeout_seconds> <command> [args...]
-#   require_marker   <log_path> <fixed-string marker>
-#   kill_with_timeout <pid> [grace_seconds]
+#   require_stack_headroom <log_path> <max_percent>
 #   ensure_fvp_available   (sets ARMFVP_BIN_PATH; uses ROOT_DIR)
+#   source_ament_env       (AMENT_PREFIX_PATH from the devcontainer's Autoware)
 
 set -euo pipefail
 
-# SIGTERM grace period before timeout(1) / kill_with_timeout escalate to SIGKILL.
-# Bounds every CI step's worst-case wall time so a blocked-on-SIGTERM binary
-# cannot hang the runner.
-CI_KILL_AFTER_SECONDS="${CI_KILL_AFTER_SECONDS:-5}"
-
-# nros_cli_select: the release actuation_module/nros-toolchain.toml pins, or
-# modules/nros's CLI with NROS_DEV_CLI=1. Each lane calls it in its Phase 0.
+# nros_cli_select: the release actuation_module/nros-toolchain.toml pins
+# (modules/nros must be its tag's commit). Each lane calls it in its Phase 0.
 # shellcheck source=../../scripts/nros-cli.sh
 source "${ROOT_DIR}/scripts/nros-cli.sh"
+
+# nros_release_sources <source>...: provision checkout sources the installed
+# nano-ros tree of the release CLI does not carry, from the SDK store.
+# Idempotent. Two are needed:
+#
+#   zenoh-pico, mbedtls  the census of an owned entry (unit and loopback
+#                        tests) is a host build that links the zenoh backend
+#                        whatever the image's RMW; without them the installed
+#                        tree panics "zenoh-pico source not provisioned"
+#   cyclonedds-src       the Zephyr module's Cyclone DDS (the pinned fork,
+#                        Zephyr patches included); build.sh's zephyr_env
+#                        provisions it, the lanes that run `nros build` alone
+#                        must too
+nros_release_sources() {
+  local src
+  for src in "$@"; do
+    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source "${src}" ) || {
+      echo "nros setup --source ${src} failed; see its output above." >&2
+      return 1
+    }
+  done
+}
+
+# The message sources nano-ros generates the bindings from (AMENT_PREFIX_PATH):
+# the devcontainer's Autoware install, whose setup.bash chains ROS 2 Humble.
+# An environment the caller already sourced is kept.
+source_ament_env() {
+  if [ -z "${AMENT_PREFIX_PATH:-}" ]; then
+    set +u
+    # shellcheck disable=SC1091
+    . /opt/autoware/setup.bash
+    set -u
+  fi
+}
 
 # Put the image's ROS / Autoware library directories on LD_LIBRARY_PATH.
 #
@@ -123,94 +153,6 @@ dump_log() {
     echo "----- log: $log -----"
     cat "$log"
     echo "----- end log -----"
-  fi
-}
-
-# Run a command with a wall-clock timeout. Exit 0 (clean) and 124 (SIGTERM on
-# timeout) are both considered success. GNU timeout may return 137 after
-# --kill-after escalates to SIGKILL, so treat that as a bounded timeout too.
-is_success_or_timeout() {
-  local rc="$1"
-  [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]
-}
-
-# Run a command with a wall-clock timeout. timeout(1) escalates to SIGKILL after
-# CI_KILL_AFTER_SECONDS so a command that ignores SIGTERM still terminates.
-# Non-timeout exits dump the log and fail.
-run_command_with_timeout() {
-  local log="$1"
-  local secs="$2"
-  shift 2
-
-  rm -f "$log"
-  set +e
-  timeout --kill-after="${CI_KILL_AFTER_SECONDS}s" "${secs}s" "$@" >"$log" 2>&1
-  local rc=$?
-  set -e
-
-  if ! is_success_or_timeout "$rc"; then
-    dump_log "$log"
-    echo "Unexpected exit status $rc from command: $*" >&2
-    exit "$rc"
-  fi
-}
-
-# Run a binary with a wall-clock timeout. Non-timeout exits dump the log and fail.
-run_with_timeout() {
-  local bin="$1"
-  local log="$2"
-  local secs="$3"
-
-  if [ ! -x "$bin" ]; then
-    echo "Missing or non-executable binary: $bin" >&2
-    exit 1
-  fi
-
-  run_command_with_timeout "$log" "$secs" "$bin"
-}
-
-# Send SIGTERM to a backgrounded pid and wait up to `grace_seconds` (default
-# CI_KILL_AFTER_SECONDS) for it to exit. If still alive after the grace window,
-# escalate to SIGKILL. Always reaps the pid via `wait` so the step cannot hang
-# on an unbounded `wait $pid`.
-kill_with_timeout() {
-  local pid="$1"
-  local grace="${2:-$CI_KILL_AFTER_SECONDS}"
-
-  kill -TERM "$pid" 2>/dev/null || true
-  local i=0
-  while [ "$i" -lt "$grace" ]; do
-    if ! kill -0 "$pid" 2>/dev/null; then
-      break
-    fi
-    sleep 1
-    i=$((i + 1))
-  done
-  kill -KILL "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-}
-
-# Fail if the fixed-string marker is missing from the log.
-require_marker() {
-  local log="$1"
-  local marker="$2"
-  if ! grep -Fq -- "$marker" "$log"; then
-    dump_log "$log"
-    echo "Missing marker in $log: $marker" >&2
-    exit 1
-  fi
-}
-
-# Assert a marker is ABSENT. The runtime phases are long-running images killed
-# by timeout, so a fatal error does not change the exit code and a
-# require_marker-only phase stays green through a crash.
-forbid_marker() {
-  local log="$1"
-  local marker="$2"
-  if grep -Fq -- "$marker" "$log"; then
-    dump_log "$log"
-    echo "Forbidden marker present in $log: $marker" >&2
-    exit 1
   fi
 }
 

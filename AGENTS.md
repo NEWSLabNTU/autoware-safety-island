@@ -23,8 +23,8 @@ dependency.
 - `./build.sh -t s32z270dc2_rtu0_r52@D`: build for the S32Z board target.
 - The nros CLI is the nano-ros release `actuation_module/nros-toolchain.toml`
   pins, installed into `~/.nros` on first use (`scripts/nros-cli.sh`).
-  `./build.sh --dev-cli ...` (or `NROS_DEV_CLI=1` for the CI scripts) builds
-  it from `modules/nros` instead, for nano-ros changes no release has yet.
+  `modules/nros` must be that release's tag commit. nano-ros changes no
+  release has yet are pinned as a dated nightly (branch `nano-ros-next`).
 - `./build.sh -c`: remove `build/` and `install/`.
 - `python3 -m pip install -r documentation/requirements.txt`: install docs
   dependencies before local Sphinx builds.
@@ -37,9 +37,9 @@ Use C++17-compatible, embedded-friendly code: keep allocations, blocking calls,
 and platform assumptions explicit. Follow existing 2-space indentation in
 CMake and nearby C/C++ files. Use `snake_case` for files, functions, and local
 variables; use `PascalCase` only where matching existing Autoware or message
-types. Keep platform-specific code behind `platform_*` interfaces and
-`PLATFORM_ZEPHYR`/FreeRTOS-specific paths. Preserve SPDX copyright headers in
-new source and documentation files.
+types. Keep platform-specific code behind nano-ros or std facilities,
+Kconfig or board facts; asi_common defines no `PLATFORM_*`. Preserve SPDX
+copyright headers in new source and documentation files.
 
 ## nano-ros Migration Notes
 

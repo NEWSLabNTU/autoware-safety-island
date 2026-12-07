@@ -1,2 +1,8 @@
+# The nano-ros release this island builds with: 0.6.0-nros12 (tag
+# nros-0.6.0-nros12 = 934784fa41). scripts/nros-cli.sh installs that
+# release's prebuilt CLI into $NROS_HOME with the release's install.sh
+# --version, and refuses a modules/nros that is not the tag's commit.
+# modules/nros and actuation_module/west.yml name the same commit
+# (LOCKSTEP): a pin move changes all three together.
 [toolchain]
-version = "0.6.0-nros11"
+version = "0.6.0-nros12"
