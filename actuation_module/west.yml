@@ -29,7 +29,16 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
+    # RELEASE 0.6.0-nros12, 2026-12-06: 934784fa41, the commit tag
+    # nros-0.6.0-nros12 names: af5d49be0f plus five release/nros12 commits
+    # (930bc04ac3 and 6cbd2115eb: test cells only; 9dab092852, 0bf413e805
+    # and 934784fa41: release tooling and docs). The default build runs this
+    # release's prebuilt CLI (actuation_module/nros-toolchain.toml pins it,
+    # scripts/nros-cli.sh refuses any other modules/nros commit), so a pin
+    # move changes all three together. The s32z270 west fragment is
+    # unchanged.
+    #
+    # Before that, ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
     # (re-cut 9) plus four picks: #5244 and #5273 (release tooling), #5295
     # (the /diagnostics reporter whose type Cyclone cannot carry no longer
     # fails the node, with the census fold) and #5316 (the census counts
@@ -373,7 +382,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: af5d49be0fea00365f486d19cfab912a14bc3e17
+      revision: 934784fa410f3ec6c51fc76022e0c79e2e37044c
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
