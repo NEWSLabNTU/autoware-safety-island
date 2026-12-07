@@ -28,9 +28,9 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (CLI, launch-resolve, runners, FreeRTOS kernel, SDK tools)"
+echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel, SDK tools)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --source freertos-kernel )
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
 
 # Corrosion is needed by every CMake-road lane (see run-freertos-posix-ci.sh).
 #
@@ -50,7 +50,7 @@ nros_cli_select
 # versions (the lock is the project's record; `nros update` moves it).
 for tool in qemu arm-none-eabi-gcc corrosion; do
   ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool "${tool}" ) || {
+      "${NROS_CLI}" setup --tool "${tool}" ) || {
     echo "SDK provisioning failed for ${tool} — see the nros setup output above." >&2
     exit 1
   }
@@ -61,12 +61,10 @@ done
 source_ament_env
 export CMAKE_PREFIX_PATH=""
 export NROS_REPO_DIR="${NROS}"
-if [ "${NROS_CLI_MODE}" = "release" ]; then
-  # The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
-  # DDS) from the SDK store, as the nano-ros book provisions a board.
-  ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
-fi
+# The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
+# DDS) from the SDK store, as the nano-ros book provisions a board.
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
 
 echo "Phase 1 - AN536 (emulated Cortex-R52) controller build"
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:an536 )

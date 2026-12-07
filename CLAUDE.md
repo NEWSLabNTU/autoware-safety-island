@@ -71,9 +71,9 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
 - The nros CLI is the released nano-ros that
   `actuation_module/nros-toolchain.toml` pins (installed into `~/.nros` on
   first use, `scripts/nros-cli.sh`); `modules/nros` and `west.yml` pin the
-  same release's tag commit. `--dev-cli` / `NROS_DEV_CLI=1` builds the CLI
-  from `modules/nros` instead, for unreleased nano-ros (branch
-  `nano-ros-next`).
+  same release's tag commit; any other checkout is refused. Unreleased
+  nano-ros is pinned as a dated nightly (`version = "nightly-<date>"`,
+  branch `nano-ros-next`), never built from source.
 - `./build.sh --platform zephyr-fvp|zephyr-s32z|freertos-posix|freertos-an536|freertos-s32z2 -d <dir>`
   runs `nros build <image>` (images in controller_bringup/system.toml; on
   the FVP `--network tap`, `--trace-stats`, `--trace`, `--trace-ring` pick

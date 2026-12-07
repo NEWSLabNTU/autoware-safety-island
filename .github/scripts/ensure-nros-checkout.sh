@@ -32,8 +32,8 @@ if [ "${top}" != "${DIR}" ]; then
 fi
 git -C "${DIR}" remote get-url newslab >/dev/null 2>&1 \
   || git -C "${DIR}" remote add newslab "${URL}"
-# --tags as west fetches: scripts/nros-cli.sh compares the checkout with the
-# release tag nros-toolchain.toml names to pick the release or source CLI.
+# --tags as west fetches: scripts/nros-cli.sh refuses a checkout that is not
+# the commit of the release tag nros-toolchain.toml names.
 if ! git -C "${DIR}" cat-file -e "${rev}^{commit}" 2>/dev/null; then
   git -C "${DIR}" fetch -q --tags newslab "${rev}"
 fi

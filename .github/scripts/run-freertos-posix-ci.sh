@@ -16,14 +16,14 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (CLI, launch-resolve, runners, FreeRTOS kernel)"
+echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --source freertos-kernel )
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
 # Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
 # configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
 # workspace root so actuation_module/nros-sdk.lock governs the version.
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool corrosion )
+    "${NROS_CLI}" setup --tool corrosion )
 
 # The image's build environment: message sources from the ROS / Autoware
 # install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.

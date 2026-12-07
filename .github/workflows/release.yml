@@ -102,14 +102,12 @@ jobs:
           west zephyr-export
 
       # As build-ci.yml: west clones nano-ros as a manifest project and leaves
-      # its own submodules empty; the Zephyr build needs the CycloneDDS backend
-      # and the CLI's play_launch dep.
+      # its own submodules empty; the Zephyr build needs the CycloneDDS backend.
       - name: Initialize nano-ros submodules (CycloneDDS backend)
         shell: bash
         run: |
           set -euo pipefail
           git -C modules/nros submodule update --init --recursive third-party/dds/cyclonedds
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # Both Zephyr targets cross-compile the nano-ros runtime: AArch64 for the
       # FVP; for the S32Z270 RTU's Cortex-R52, the triple zephyr-lang-rust maps
@@ -136,7 +134,7 @@ jobs:
           export ROOT_DIR="$PWD"
           source scripts/nros-cli.sh
           nros_cli_select
-          ( cd actuation_module && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool corrosion )
+          ( cd actuation_module && "${NROS_CLI}" setup --tool corrosion )
           bash "${NROS}/scripts/zephyr/patches/3.7.sh" "$PWD"
 
       # Builds the ELF it publishes and runs it; S32Z needs hardware to run.
@@ -187,13 +185,12 @@ jobs:
       # Initialise only the public submodules. s32ct_config is a PRIVATE
       # submodule (NXP Confidential generated configs) that the repo-scoped CI
       # token cannot clone, and the Zephyr/FreeRTOS-POSIX builds do not need it.
-      # The nano-ros lane builds against the nano-ros submodule; the CLI's
-      # play_launch dep is the only nested submodule it needs (as build-ci.yml).
+      # The nano-ros lane builds against the nano-ros submodule, none of whose
+      # nested submodules the prebuilt CLI needs (as build-ci.yml).
       - name: Initialize build submodules
         shell: bash
         run: |
           git submodule update --init modules/nros
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros's prebuilt SDK dists are .tar.zst; the devcontainer has no zstd.
       - name: Install zstd (nano-ros SDK dists are .tar.zst)
