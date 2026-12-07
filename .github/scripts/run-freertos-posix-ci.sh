@@ -19,6 +19,7 @@ cd "${ROOT_DIR}"
 echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel)"
 nros_cli_select
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
+nros_release_sources zenoh-pico mbedtls
 # Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
 # configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
 # workspace root so actuation_module/nros-sdk.lock governs the version.
