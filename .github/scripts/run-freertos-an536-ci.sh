@@ -31,6 +31,7 @@ cd "${ROOT_DIR}"
 echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel, SDK tools)"
 nros_cli_select
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
+nros_release_sources zenoh-pico mbedtls
 
 # Corrosion is needed by every CMake-road lane (see run-freertos-posix-ci.sh).
 #

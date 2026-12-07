@@ -18,6 +18,28 @@ set -euo pipefail
 # shellcheck source=../../scripts/nros-cli.sh
 source "${ROOT_DIR}/scripts/nros-cli.sh"
 
+# nros_release_sources <source>...: provision checkout sources the installed
+# nano-ros tree of the release CLI does not carry, from the SDK store.
+# Idempotent. Two are needed:
+#
+#   zenoh-pico, mbedtls  the census of an owned entry (unit and loopback
+#                        tests) is a host build that links the zenoh backend
+#                        whatever the image's RMW; without them the installed
+#                        tree panics "zenoh-pico source not provisioned"
+#   cyclonedds-src       the Zephyr module's Cyclone DDS (the pinned fork,
+#                        Zephyr patches included); build.sh's zephyr_env
+#                        provisions it, the lanes that run `nros build` alone
+#                        must too
+nros_release_sources() {
+  local src
+  for src in "$@"; do
+    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source "${src}" ) || {
+      echo "nros setup --source ${src} failed; see its output above." >&2
+      return 1
+    }
+  done
+}
+
 # The message sources nano-ros generates the bindings from (AMENT_PREFIX_PATH):
 # the devcontainer's Autoware install, whose setup.bash chains ROS 2 Humble.
 # An environment the caller already sourced is kept.
