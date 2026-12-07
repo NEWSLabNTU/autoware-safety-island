@@ -30,6 +30,9 @@ source "${ROOT_DIR}/scripts/nros-cli.sh"
 #                        Zephyr patches included); build.sh's zephyr_env
 #                        provisions it, the lanes that run `nros build` alone
 #                        must too
+#
+# nano-ros issue 3154: from nros13 `nros setup` provisions these itself
+# (3109); drop this step then, once a fresh install builds without it.
 nros_release_sources() {
   local src
   for src in "$@"; do
