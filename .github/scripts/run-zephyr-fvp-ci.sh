@@ -148,17 +148,9 @@ ci_cleanup()
 }
 trap ci_cleanup EXIT INT TERM
 
-# Phase 0 - the launch resolver, which build.sh's bootstrap hook does NOT build.
-#
-# `nros codegen entry` resolves the bringup's SystemModel by shelling
-# `nros-launch-resolve`, and stops the cmake configure when it is absent:
-#
-#   resolve SystemModel for .../config/system_model.yaml: cannot resolve the
-#   SystemModel: `nros-launch-resolve` not found
-#
-# The FreeRTOS lanes have always built it in their own Phase 0; this lane
-# reached the same code only once its earlier failures were cleared.
-echo "Phase 0 - nano-ros CLI and launch resolver"
+# Phase 0 - the release CLI (it ships nros-launch-resolve, which
+# `nros codegen entry` shells to resolve the bringup's SystemModel).
+echo "Phase 0 - nano-ros CLI"
 NROS="${ROOT_DIR}/modules/nros"
 # The CLI is needed here first for the corrosion provisioning, which the
 # `nros configure` metadata probe uses; build.sh selects the same one.
@@ -167,7 +159,7 @@ nros_cli_select
 # configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
 # workspace root so actuation_module/nros-sdk.lock governs the version.
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --tool corrosion )
+    "${NROS_CLI}" setup --tool corrosion )
 
 # nano-ros's Zephyr 3.7 patch set, applied to this west workspace (zephyr/ and
 # modules/lang/rust). Since nano-ros 0a4cfcc063 a Rust image refuses to

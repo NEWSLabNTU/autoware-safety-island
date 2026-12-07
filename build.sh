@@ -53,8 +53,6 @@ function usage() {
   echo -e "${GREEN}                         documentation/design/rt_evaluation_zephyr.rst.${NC}"
   echo -e "${GREEN}    --run              ${NC}Zephyr only: start the model for an already-built -d"
   echo -e "${GREEN}                         directory, in the same environment the build had.${NC}"
-  echo -e "${GREEN}    --dev-cli          ${NC}Build the nros CLI from modules/nros (NROS_DEV_CLI=1)"
-  echo -e "${GREEN}                         instead of the release actuation_module/nros-toolchain.toml pins.${NC}"
   echo -e "${GREEN}    -c                 ${NC}Clean all builds and exit."
   echo -e "${GREEN}    -h                 ${NC}Display the usage and exit."
   echo ""
@@ -122,12 +120,6 @@ function parse_args() {
         require_arg "$1" "${2:-}"
         NETWORK_PROFILE="$2"
         shift 2
-        ;;
-      --dev-cli)
-        # Build the nros CLI from modules/nros instead of the pinned release
-        # (scripts/nros-cli.sh): for nano-ros changes no release has yet.
-        export NROS_DEV_CLI=1
-        shift
         ;;
       --run)
         # Start the model for an ALREADY-BUILT -d directory, in the same
@@ -299,8 +291,8 @@ function require_nros_checkout() {
   fi
 }
 
-# The nros CLI: the released one actuation_module/nros-toolchain.toml pins,
-# or (NROS_DEV_CLI=1) one built from modules/nros. See scripts/nros-cli.sh.
+# The nros CLI: the released one actuation_module/nros-toolchain.toml pins.
+# See scripts/nros-cli.sh.
 # shellcheck source=scripts/nros-cli.sh
 . "${ROOT_DIR}/scripts/nros-cli.sh"
 
@@ -369,12 +361,9 @@ function zephyr_env() {
   require_nros_checkout
   nros_cli_select || exit 1
   NROS_CLI_BIN="${NROS_CLI}"
-  if [ "${NROS_CLI_MODE}" = "release" ]; then
-    # The Zephyr module's Cyclone DDS is a checkout source in the release's
-    # tree, provisioned on first use (with --dev-cli it is modules/nros's
-    # submodule). Idempotent.
-    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source cyclonedds-src ) || exit 1
-  fi
+  # The Zephyr module's Cyclone DDS is a checkout source in the release's
+  # tree, provisioned on first use. Idempotent.
+  ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source cyclonedds-src ) || exit 1
   # CMAKE_PREFIX_PATH stays cleared (host ROS cmake packages must not leak
   # into the cross build); AMENT_PREFIX_PATH resolves the messages.
   export CMAKE_PREFIX_PATH=""
@@ -593,8 +582,8 @@ function build_freertos_nros() {
   require_nros_checkout
   nros_cli_select || exit 1
   local nros_cli_bin="${NROS_CLI}"
-  if [ "${NROS_CLI_MODE}" = "release" ] && [ "${image#freertos-posix}" = "${image}" ]; then
-    # On the release path a cross board's sources (FreeRTOS kernel, lwIP, the
+  if [ "${image#freertos-posix}" = "${image}" ]; then
+    # A cross board's sources (FreeRTOS kernel, lwIP, the
     # Cyclone DDS tree) come from the SDK store, not modules/nros's
     # submodules: provision the image's board the way the nano-ros book does
     # (`nros setup <board> --rmw cyclonedds`). Idempotent. The posix images
