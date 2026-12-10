@@ -8,25 +8,44 @@ FreeRTOS S32Z2
 ##############
 
 This guide covers the ``freertos-s32z2`` runtime target: FreeRTOS on the NXP
-S32Z2 Cortex-R52 hardware path, built through the nano-ros workspace lane
-(phase-4 W5.b). The retired vendored-CycloneDDS lane's bring-up notes live in
-``actuation_module/src/s32z2_board_glue/README.md`` and
-:doc:`/design/freertos-s32z2-bringup`.
+S32Z270 RTU0 Cortex-R52 (X-S32Z27X-DC kit), built by nano-ros on the
+island's own board package ``asi-s32z270-rtd``
+(``actuation_module/board_packages/nros-board-asi-s32z270-rtd``). The board
+builds against NXP's FreeRTOS kernel and Cortex-R52 port, NXP's lwIP and the
+S32Z real-time drivers (RTD). The plan, the findings and the first-boot
+checklist are ``documentation/roadmap/phase-16-s32z2-board-package.md``.
 
 .. note::
 
    ``freertos-s32z2`` is not a local validation target. Validate FreeRTOS DDS
-   and controller behavior locally with :doc:`freertos_posix`, then treat
-   ``freertos-s32z2`` as a bench-only hardware build that needs S32Z2-specific
-   validation. Hardware smoke for the nano-ros lane is pending (phase-4 W5.b
-   item 5).
+   and controller behavior locally with :doc:`freertos_posix` and on the
+   emulated Cortex-R52 (``freertos-an536``), then treat ``freertos-s32z2`` as
+   a bench-only hardware build. The image builds and links; it has not yet
+   booted on a kit.
+
+*******************
+NXP-licensed pieces
+*******************
+
+Four inputs, all NXP software under licences that forbid redistribution:
+never commit them, attach them to CI or a release, or paste their lines into a
+public patch.
+
+- ``S32_RTD_PATH``: S32ZE Real-Time Drivers 2.0.1 (``.../PlatformSDK_S32ZE``).
+- ``FREERTOS_PATH``: SW32ZE FreeRTOS 11.1.0 version 4.0.0
+  (``.../PlatformSDK_S32ZE/FreeRTOS``).
+- ``LWIP_PATH``: SW32ZE TCP/IP stack 3.0.0 (``.../PlatformSDK_S32ZE/stacks/tcpip``).
+- ``S32CT_GENERATED_DIR``: the S32 Config Tools output for NXP's
+  ``lwip_S32Z27X_FreeRTOS_R52`` example, generated headless.
+
+How to get each one, step by step, is the phase-16 document's "Getting the
+NXP software" section.
 
 *****
 Build
 *****
 
-Without the NXP SDK the image link-completes against the board bundle's weak
-fail-loud netif/tick stubs — this is the pre-hardware acceptance build:
+With the four variables set:
 
 .. code-block:: console
 
@@ -38,30 +57,22 @@ Output:
 
   build/freertos-s32z2/actuation_s32z2_entry
 
-The FreeRTOS kernel is env-provisioned: ``FREERTOS_DIR``/``FREERTOS_PORT``
-default to the nano-ros-pinned kernel with the generic ``GCC/ARM_CRx_No_GIC``
-port. For the NXP GIC port (hardware), stage the patched copy first:
+The image is linked for the RTU0 R52's RAM (NXP's ``linker_ram_r52.ld``) and
+is loaded by a debugger. Its console is LINFLEXD9 on the kit's USB serial
+(115200 8N1). Its address is ``controller_bringup/freertos/net-s32z2.toml``
+(static 192.168.0.105).
+
+Without the NXP software, the same controller links on nano-ros's
+``s32z270-freertos`` board, which CI builds. That image does not boot:
 
 .. code-block:: console
 
-  $ scripts/provision-nxp-freertos.sh   # applies port.c.patch, prints the overrides
-
-*******************
-NXP-licensed pieces
-*******************
-
-The RTD NETC driver, PBcfg output and the CR52_GIC kernel port are NXP
-Confidential — provisioned locally, never committed. The
-``src/s32z2_board_glue`` package gates on ``S32_RTD_PATH``; wiring the RTD
-sources into it is the first task of the hardware bring-up session. The
-S32 Config Tools output lives in the private
-``actuation_module/src/s32z2_board_glue/s32ct_config`` submodule.
+  $ ./build.sh --platform freertos-s32z2-linkonly
 
 ******
 Status
 ******
 
-``freertos-s32z2`` is not part of the local validation flow. Treat it as a
-hardware target that requires bench validation after build changes. The
-nano-ros lane cross-links from a clean checkout; on-target parity with the
-retired legacy baseline is the phase-4 W5.b item-5 acceptance.
+``freertos-s32z2`` builds and links (phase 16, steps B0-B5). Loading it on a
+kit and checking the console, the NETC link, DDS with Autoware and the SNTP
+wall clock is step B6.
