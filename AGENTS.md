@@ -52,15 +52,15 @@ MPC/PID/CAN application logic in C++ and prefer adapter layers around
 
 ## Testing Guidelines
 
-Test programs are packages under `actuation_module/src/asi_tests/` (source
-in each package's `src/`), each with a bringup of its own in
-`actuation_module/src/test_bringup/`. On the FVP build one at a time:
+Test programs are nano-ros components under `actuation_module/src/asi_tests/`,
+each launched by a bringup of its own (`actuation_module/src/<program>_bringup/`,
+with a launch file and contract). On the FVP build one at a time:
 `./build.sh --unit-test`, `--dds-publisher`, `--dds-subscriber`,
 `--can-output-test` or `--dds-loopback-test` (`nros build
 <program>_bringup:<image>`); elsewhere `nros run <program>_bringup:<board>`.
 Use a separate `-d` per program. Host unit tests are
 `actuation_module/src/controller_pkg/test/`. Add focused tests near the subsystem changed, for example
-DDS/node checks in `asi_unit_test` or CAN checks in `asi_can_output_test_zephyr`.
+DDS/node checks in `asi_unit_test` or CAN checks in `asi_can_output_test`.
 For nano-ros work, keep CAN tests middleware-independent and add backend smoke
 tests before replacing the legacy Cyclone path.
 

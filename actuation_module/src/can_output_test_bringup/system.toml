@@ -1,0 +1,70 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The CAN output test (asi_can_output_test::CanOutputTest): the control
+# command encoders, the output modes and the UDP tunnel datagram, then a
+# command through nano-ros's CAN frame driver read back from the CAN loopback
+# device (or, on the tap image, sent over the UDP tunnel to the host
+# gateway). It creates no ROS endpoint. Its last line is "CAN output tests
+# passed". FVP only: the FreeRTOS POSIX simulator's CAN path is the vcan
+# lane's (build.sh --can-output-test, test/run-vcan-roundtrip.sh).
+#
+# The test is a nano-ros component, launched by launch/system.launch.xml and
+# sized from launch/system.contract.yaml; each image's entry is generated, as
+# the controller's is. The os_config paths resolve from this directory.
+
+[system]
+name           = "can_output_test_bringup"
+features       = ["param_services"]
+rmw            = "cyclonedds"
+domain_id      = 0
+default_launch = "system.launch.xml"
+
+[[component]]
+pkg   = "asi_can_output_test"
+class = "asi_can_output_test::CanOutputTest"
+name  = "can_output_test"
+
+[image_defaults]
+# The take buffer is not derived.
+knobs.executor.subscription_buffer_bytes = 16384
+
+# The FVP with the CAN output on, over a `zephyr,can-loopback` controller
+# chosen as `zephyr,canbus` (zephyr/can_loopback.conf and .overlay).
+[image.can-output-fvp]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+  "zephyr/can_loopback.conf",
+  "zephyr/can_loopback.overlay",
+]
+knobs.memory.heap_bytes = 8388608
+
+# The TAP network (the Zephyr FVP CI job's tap tunnel step,
+# test/run-fvp-tap-tunnel.sh): the CAN output leaves over the UDP tunnel
+# (asi_common's can_udp_tunnel_driver.cpp) to the host gateway on tap0's
+# 192.168.10.1:5555 (demo/can_tunnel_bridge/gateway.py), which puts the frames
+# on vcan0; there is no CAN controller in the image. Run it in a namespace
+# that has tap0 and vcan0 (scripts/run-in-netns.sh --vcan --tap).
+[image.can-output-fvp-tap]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp-tap.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+  "../controller_bringup/zephyr/prj-fvp-tap.conf",
+  "zephyr/output_can_only.conf",
+  "zephyr/can_udp_tunnel.conf",
+]
+knobs.memory.heap_bytes = 8388608
+run.nic = { tap = "tap0" }
+
+# The host image the census builds and runs to count the component's
+# entities for every cross image above (the same launch file, on nano-ros's
+# `linux` board).
+[image.can-output-linux]
+board = "linux"
+[image.can-output-linux.can]
+device = "vcan0"

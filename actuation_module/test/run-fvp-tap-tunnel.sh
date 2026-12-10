@@ -16,14 +16,14 @@
 #      namespaces): the script re-runs itself there with its own tap0 and
 #      vcan0, so nothing on the host changes. FVP_TAP_NETNS=0 disables it.
 #
-# The program is the image can_output_test_bringup:fvp-aemv8r-smp-tap
-# (actuation_module/src/test_bringup/can_output_test/system.toml), booted with
+# The program is the image can_output_test_bringup:can-output-fvp-tap
+# (actuation_module/src/can_output_test_bringup/system.toml), booted with
 #
-#   nros run can_output_test_bringup:fvp-aemv8r-smp-tap \
+#   nros run can_output_test_bringup:can-output-fvp-tap \
 #     --expect "CAN output tests passed" --forbid "ZEPHYR FATAL ERROR"
 #
 # which builds it when it is stale and runs the model on tap0 (the image's
-# run.nic). `nros build can_output_test_bringup:fvp-aemv8r-smp-tap` ahead of
+# run.nic). `nros build can_output_test_bringup:can-output-fvp-tap` ahead of
 # this script keeps the build out of the run's timeout. The CLI is $NROS_CLI,
 # or `nros` on PATH; it needs the environment a build needs (ARMFVP_BIN_PATH,
 # the message prefixes), so the namespace is the job container's own on CI
@@ -32,7 +32,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-IMAGE="${FVP_TAP_CAN_IMAGE:-can_output_test_bringup:fvp-aemv8r-smp-tap}"
+IMAGE="${FVP_TAP_CAN_IMAGE:-can_output_test_bringup:can-output-fvp-tap}"
 NROS_CLI="${NROS_CLI:-nros}"
 TAP="${FVP_TAP_INTERFACE:-tap0}"
 IFACE="${VCAN_IFACE:-vcan0}"

@@ -122,19 +122,19 @@ done
       --forbid "Actuation Safety Island is Live" )
 echo "CYCLONEDDS_URI interface selection OK"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup), on the same board. Their entry is the program's own
-# package; nros run takes its executable from the build (nano-ros issue 2752).
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup), on the same board; nano-ros
+# generates each image's entry, as for the controller.
 echo "Phase 2c - unit test (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build unit_test_bringup:freertos-posix && \
-    "${NROS_CLI}" run unit_test_bringup:freertos-posix --timeout 60 \
+    "${NROS_CLI}" build unit_test_bringup:unit-test-posix && \
+    "${NROS_CLI}" run unit_test_bringup:unit-test-posix --timeout 60 \
       --expect "=== All Tests Passed ===" )
 
 echo "Phase 2d - DDS loopback test (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build dds_loopback_test_bringup:freertos-posix && \
-    "${NROS_CLI}" run dds_loopback_test_bringup:freertos-posix --timeout 60 \
+    "${NROS_CLI}" build dds_loopback_test_bringup:dds-loopback-posix && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:dds-loopback-posix --timeout 60 \
       --expect "Starting DDS loopback test" \
       --expect "STEERING REPORT" \
       --expect "DDS loopback test passed" )

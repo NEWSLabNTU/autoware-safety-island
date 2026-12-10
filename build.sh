@@ -59,13 +59,13 @@ function usage() {
   echo -e "${GREEN}    -h                 ${NC}Display the usage and exit."
   echo ""
   echo -e "${GREEN}    Optional arguments to build test programs:${NC}"
-  echo -e "${GREEN}    --unit-test        ${NC}Build the unit test program (Zephyr FVP; elsewhere nros run unit_test_bringup:<board>)."
+  echo -e "${GREEN}    --unit-test        ${NC}Build the unit test program (Zephyr FVP; elsewhere nros run unit_test_bringup:unit-test-<board>)."
   echo -e "${GREEN}    --dds-publisher    ${NC}Build DDS publisher test program."
   echo -e "${GREEN}    --dds-subscriber   ${NC}Build DDS subscriber test program."
   echo -e "${GREEN}    --can-output-test  ${NC}Build CAN output test program (freertos-posix: the"
   echo -e "${GREEN}                       ${NC}controller image plus the can_vcan_sender host program)."
   echo -e "${GREEN}    --dds-loopback-test${NC}Build the Zephyr DDS loopback test program (--trace-stats:"
-  echo -e "${GREEN}                       ${NC}its fvp-aemv8r-smp-stats image)."
+  echo -e "${GREEN}                       ${NC}its dds-loopback-fvp-stats image)."
   echo -e "${GREEN}                       ${NC}The unit and DDS loopback tests are images on every board:"
   echo -e "${GREEN}                       ${NC}actuation_module/src/test_bringup (nros run <program>_bringup:<board>)."
   echo ""
@@ -441,16 +441,17 @@ function build_zephyr_controller() {
 
 # The Zephyr test programs (--unit-test, --dds-publisher, --dds-subscriber,
 # --can-output-test, --dds-loopback-test) are images of their own:
-# actuation_module/src/test_bringup/<program>, whose entry is the program's
-# west application under src/asi_tests (nano-ros's owned entry: the
-# hand-written main() is the program). `nros build <program>_bringup:<image>`
-# builds the image --network and --trace-stats pick, into the -d directory;
-# its Kconfig is the controller images' fragments, so a test runs on the
-# configuration the controller ships with.
+# actuation_module/src/test_bringup/<program>_bringup launches the program,
+# a nano-ros component under src/asi_tests, and nano-ros generates the entry.
+# `nros build <program>_bringup:<image>` builds the image --network and
+# --trace-stats pick (<prefix>-fvp[-tap|-stats]; image ids are unique across
+# the workspace) into the -d directory. Its Kconfig is the controller images'
+# fragments, so a test runs on the configuration the controller ships with.
 function build_zephyr_test() {
   local programs=("" unit_test dds_pub_test dds_sub_test can_output_test dds_loopback_test)
+  local prefixes=("" unit-test dds-pub dds-sub can-output dds-loopback)
   local program="${programs[${BUILD_TEST_FLAG}]}"
-  local bringup_dir="${ROOT_DIR}/actuation_module/src/test_bringup/${program}"
+  local bringup_dir="${ROOT_DIR}/actuation_module/src/${program}_bringup"
   if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
     echo -e "${RED}the Zephyr test programs are FVP images (${bringup_dir#"${ROOT_DIR}/"}/system.toml); the S32Z has none.${NC}" 1>&2
     exit 1
@@ -459,7 +460,7 @@ function build_zephyr_test() {
     echo -e "${RED}--trace / --trace-ring are controller images; a test program takes --trace-stats where its bringup has a -stats image.${NC}" 1>&2
     exit 1
   fi
-  local image="fvp-aemv8r-smp"
+  local image="${prefixes[${BUILD_TEST_FLAG}]}-fvp"
   if [ "${NETWORK_PROFILE}" = "tap" ]; then
     image="${image}-tap"
   fi

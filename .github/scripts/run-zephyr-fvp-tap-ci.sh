@@ -2,7 +2,7 @@
 # Zephyr FVP TAP UDP tunnel: the CAN output test program on the tap network,
 # its frames tunnelled over UDP to the host gateway and onto vcan0
 # (actuation_module/test/run-fvp-tap-tunnel.sh). The program is the image
-# can_output_test_bringup:fvp-aemv8r-smp-tap, built here with `nros build` and
+# can_output_test_bringup:can-output-fvp-tap, built here with `nros build` and
 # booted by the test with `nros run`, as the validation step's images are
 # (run-zephyr-fvp-ci.sh).
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-CAN_TAP_IMAGE="can_output_test_bringup:fvp-aemv8r-smp-tap"
+CAN_TAP_IMAGE="can_output_test_bringup:can-output-fvp-tap"
 
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 # The environment run-zephyr-fvp-ci.sh sets around a Zephyr configure, for

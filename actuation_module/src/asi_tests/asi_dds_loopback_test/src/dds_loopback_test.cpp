@@ -1,94 +1,76 @@
 // Copyright (c) 2026, NEWSLab NTU.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Phase 5 W5 — ported off the polling shim (`common/node/node_nros.hpp`)
-// onto the executor-dispatch `rclcpp::Node` (was `nros::ComponentNode`) the production image
-// uses. The test keeps its own imperative `main()` (no generated Entry):
-// `rclcpp::init_in()` + a bounded `rclcpp::spin_once()` loop replace the shim's
-// poll thread.
+// The DDS loopback test; see dds_loopback_test.hpp.
 
-#include <atomic>
+#include "asi_dds_loopback_test/dds_loopback_test.hpp"
+
+#include <chrono>
 #include <cstdlib>
-#include <new>
-
-#include <rclcpp/rclcpp.hpp>
 
 #include "common/clock/clock.hpp"
 #include "common/logger/logger.hpp"
 
-// nros-mode umbrella: SteeringReportMsg aliases the generated C++ type.
-#include "autoware/autoware_msgs/messages.hpp"
-
 using namespace common::logger;
 
-static std::atomic<int> steering_report_count{0};
+namespace asi_dds_loopback_test
+{
 
-class LoopbackNode : public rclcpp::Node {
-public:
-  rclcpp::Publisher<SteeringReportMsg> pub;
+namespace
+{
+constexpr const char * kTopic = "/vehicle/status/steering_status";
+constexpr int kNeeded = 2;
+constexpr int kMaxPublishes = 20;
+}  // namespace
 
-  explicit LoopbackNode(rclcpp::NodeHandle h)
-  : rclcpp::Node(h, "dds_loopback_test")
-  {
-    NROS_SUBSCRIBE(SteeringReportMsg, on_steering_report,
-                   "/vehicle/status/steering_status");
-    pub = create_publisher_in<SteeringReportMsg>("/vehicle/status/steering_status");
-  }
-
-  void on_steering_report(const SteeringReportMsg & msg)
-  {
-    log_info("\n------ STEERING REPORT ------\n");
-    log_info("Timestamp: %f\n", Clock::toDouble(msg.stamp));
-    log_info("Steering tire angle: %f\n", msg.steering_tire_angle);
-    log_info("-------------------------------\n");
-    steering_report_count.fetch_add(1, std::memory_order_relaxed);
-  }
-};
-
-alignas(LoopbackNode) static unsigned char g_node_buf[sizeof(LoopbackNode)];
-
-// The hosted signature on every board: nano-ros renames main() and calls it
-// from the board's entry as main(int, char **) (test_bringup's images).
-int main(int /*argc*/, char ** /*argv*/)
+DdsLoopbackTest::DdsLoopbackTest(rclcpp::NodeHandle handle)
+: rclcpp::Node(handle, "dds_loopback_test")
 {
   log_info("--------------------------------\n");
   log_info("Starting DDS loopback test\n");
   log_info("--------------------------------\n");
-
-  if (!rclcpp::init_in().ok()) {
-    log_error("rclcpp::init_in failed\n");
-    std::exit(1);
-  }
-  rclcpp::NodeHandle handle(rclcpp::global_handle());
-  auto * node = new (g_node_buf) LoopbackNode(handle);
-  if (!node->ok()) {
-    log_error("Failed to create DDS loopback node: %s (code=%d)\n",
-              node->error_what(), node->error_code());
-    std::exit(1);
-  }
-
-  // Publish once a second (spinning the executor in between so the
-  // subscription dispatches), until the loopback delivered twice.
-  for (int attempt = 0;
-       attempt < 20 && steering_report_count.load(std::memory_order_relaxed) < 2;
-       ++attempt) {
-    SteeringReportMsg msg{};
-    msg.stamp = Clock::toRosTime(Clock::now());
-    msg.steering_tire_angle = 0.5;
-    if (!node->pub.publish(msg).ok()) {
-      log_error("Failed to publish DDS loopback steering report\n");
-      return 1;
-    }
-    for (int i = 0; i < 100; ++i) {
-      (void)rclcpp::spin_once(10);
-    }
-  }
-
-  if (steering_report_count.load(std::memory_order_relaxed) < 2) {
-    log_error("DDS loopback subscriber did not receive enough steering reports\n");
-    return 1;
-  }
-
-  log_info("DDS loopback test passed\n");
-  return 0;
+  create_subscription<SteeringReportMsg>(
+    kTopic, rclcpp::QoS::default_profile(),
+    [this](const SteeringReportMsg & msg) { on_steering_report(msg); });
+  pub_ = create_publisher<SteeringReportMsg>(kTopic);
+  timer_ = create_wall_timer(rclcpp::Duration::from_seconds(1.0), [this]() { on_tick(); });
 }
+
+void DdsLoopbackTest::on_steering_report(const SteeringReportMsg & msg)
+{
+  log_info("\n------ STEERING REPORT ------\n");
+  log_info("Timestamp: %f\n", Clock::toDouble(msg.stamp));
+  log_info("Steering tire angle: %f\n", msg.steering_tire_angle);
+  log_info("-------------------------------\n");
+  ++received_;
+}
+
+void DdsLoopbackTest::on_tick()
+{
+  if (done_) {
+    return;
+  }
+  if (received_ >= kNeeded) {
+    log_info("DDS loopback test passed\n");
+    done_ = true;
+    return;
+  }
+  if (published_ >= kMaxPublishes) {
+    log_error("DDS loopback subscriber did not receive enough steering reports\n");
+    std::exit(1);
+  }
+  SteeringReportMsg msg{};
+  msg.stamp = Clock::toRosTime(Clock::now());
+  msg.steering_tire_angle = 0.5;
+  if (!pub_->publish(msg).ok()) {
+    log_error("Failed to publish DDS loopback steering report\n");
+    std::exit(1);
+  }
+  ++published_;
+}
+
+}  // namespace asi_dds_loopback_test
+
+// Unqualified, so the marker reads asi_dds_loopback_test::DdsLoopbackTest.
+using namespace asi_dds_loopback_test;
+NROS_COMPONENT(DdsLoopbackTest);

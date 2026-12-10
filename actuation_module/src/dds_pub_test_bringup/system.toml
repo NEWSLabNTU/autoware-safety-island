@@ -1,0 +1,59 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The DDS publisher test (asi_dds_pub_test::DdsPubTest): every controller
+# input topic at 10 Hz, for a host subscriber or the controller image to check
+# the ROS 2 <-> board message conversion. It runs until stopped
+# (build.sh --dds-publisher builds the image --network picks).
+#
+# The test is a nano-ros component, launched by launch/system.launch.xml and
+# sized from launch/system.contract.yaml; each image's entry is generated, as
+# the controller's is. The os_config paths resolve from this directory.
+
+[system]
+name           = "dds_pub_test_bringup"
+features       = ["param_services"]
+rmw            = "cyclonedds"
+domain_id      = 0
+default_launch = "system.launch.xml"
+
+[[component]]
+pkg   = "asi_dds_pub_test"
+class = "asi_dds_pub_test::DdsPubTest"
+name  = "dds_test_pub"
+
+[image_defaults]
+# The take buffer is not derived.
+knobs.executor.subscription_buffer_bytes = 16384
+
+# ARM FVP Base_RevC AEMv8-R, Zephyr, on the model's user-mode network, with
+# the controller FVP image's Kconfig (the same fragments and board network
+# file), so the test runs on the configuration the controller ships with.
+[image.dds-pub-fvp]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+]
+knobs.memory.heap_bytes = 8388608
+
+# The same program on the TAP network (192.168.10.2 on tap0, the controller's
+# [image.fvp-tap] network). Run it in a namespace that has tap0
+# (scripts/run-in-netns.sh --tap).
+[image.dds-pub-fvp-tap]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp-tap.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+  "../controller_bringup/zephyr/prj-fvp-tap.conf",
+]
+knobs.memory.heap_bytes = 8388608
+run.nic = { tap = "tap0" }
+
+# The host image the census builds and runs to count the component's
+# entities for every cross image above (the same launch file, on nano-ros's
+# `linux` board).
+[image.dds-pub-linux]
+board = "linux"

@@ -19,11 +19,11 @@ Build and run FVP from the repository root:
 
 ```bash
 cd actuation_module
-nros run can_output_test_bringup:fvp-aemv8r-smp-tap \
+nros run can_output_test_bringup:can-output-fvp-tap \
   --expect "CAN output tests passed" --timeout 200
 ```
 
-The image `can_output_test_bringup:fvp-aemv8r-smp-tap` is the CAN output
+The image `can_output_test_bringup:can-output-fvp-tap` is the CAN output
 test program with `CAN_ONLY` over this tunnel; the `fvp-tap` controller image publishes on
 DDS only (`build.sh` has no `--control-output`).
 `actuation_module/test/run-fvp-tap-tunnel.sh` runs this roundtrip end to

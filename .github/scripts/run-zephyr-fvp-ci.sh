@@ -222,28 +222,28 @@ nros_fvp run controller_bringup:fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "nros: sched task priority set sched_task=\`control\` prio=9" \
     --forbid "${FATAL}" --settle "${SETTLE_SECONDS}" | tee "${LOG_DIR}/controller.log"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup) whose entry is a Zephyr west application over the same
-# source the FreeRTOS images build (src/asi_tests/asi_<program>_zephyr).
-echo "Phase 2 - Zephyr FVP unit test image (nros run unit_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build unit_test_bringup:fvp-aemv8r-smp
-nros_fvp run unit_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup); the same components the
+# FreeRTOS images run, with a generated Zephyr entry.
+echo "Phase 2 - Zephyr FVP unit test image (nros run unit_test_bringup:unit-test-fvp)"
+nros_fvp build unit_test_bringup:unit-test-fvp
+nros_fvp run unit_test_bringup:unit-test-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "=== All Tests Passed ===" \
     --forbid "${FATAL}" | tee "${LOG_DIR}/unit_test.log"
 
-echo "Phase 3 - Zephyr FVP DDS loopback test image (nros run dds_loopback_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build dds_loopback_test_bringup:fvp-aemv8r-smp
-nros_fvp run dds_loopback_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+echo "Phase 3 - Zephyr FVP DDS loopback test image (nros run dds_loopback_test_bringup:dds-loopback-fvp)"
+nros_fvp build dds_loopback_test_bringup:dds-loopback-fvp
+nros_fvp run dds_loopback_test_bringup:dds-loopback-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "Starting DDS loopback test" \
     --expect "STEERING REPORT" \
     --expect "DDS loopback test passed" \
     --forbid "${FATAL}" | tee "${LOG_DIR}/dds_loopback.log"
 
 # The CAN output test on the CAN loopback device: a Zephyr-only image
-# (src/test_bringup/can_output_test).
-echo "Phase 4 - Zephyr FVP CAN output test image (nros run can_output_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build can_output_test_bringup:fvp-aemv8r-smp
-nros_fvp run can_output_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+# (src/can_output_test_bringup).
+echo "Phase 4 - Zephyr FVP CAN output test image (nros run can_output_test_bringup:can-output-fvp)"
+nros_fvp build can_output_test_bringup:can-output-fvp
+nros_fvp run can_output_test_bringup:can-output-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "CAN output tests passed" \
     --forbid "${FATAL}" --settle "${SETTLE_SECONDS}" | tee "${LOG_DIR}/can.log"
 
@@ -253,7 +253,7 @@ test -f "${ROOT_DIR}/build/zephyr-fvp-tap/zephyr/zephyr.elf"
 
 # The DDS publisher and subscriber programs pair with a host peer, so the lane
 # only builds them, through build.sh's test flags (their images,
-# src/test_bringup/dds_{pub,sub}_test).
+# src/dds_{pub,sub}_test_bringup).
 echo "Phase 5b - Zephyr FVP DDS publisher and subscriber build smoke"
 "${ROOT_DIR}/build.sh" --platform zephyr-fvp --dds-publisher -d "${ROOT_DIR}/build/zephyr-fvp-dds-pub"
 test -f "${ROOT_DIR}/build/zephyr-fvp-dds-pub/zephyr/zephyr.elf"
@@ -265,11 +265,11 @@ echo "Phase 6 - Zephyr FVP scheduling statistics (rt-eval Layer 1)"
 # layer regresses, that should not be indistinguishable from a DDS-path
 # regression. See documentation/design/rt_evaluation_zephyr.rst. The image is
 # the loopback test with the thread-analyzer fragment
-# (dds_loopback_test_bringup:fvp-aemv8r-smp-stats). The workload must still
+# (dds_loopback_test_bringup:dds-loopback-fvp-stats). The workload must still
 # pass with the statistics enabled, and the run settles after the last
 # --expect line so the console holds the whole report for the stack check.
-nros_fvp build dds_loopback_test_bringup:fvp-aemv8r-smp-stats
-nros_fvp run dds_loopback_test_bringup:fvp-aemv8r-smp-stats --timeout "${FVP_TIMEOUT_SECONDS}" \
+nros_fvp build dds_loopback_test_bringup:dds-loopback-fvp-stats
+nros_fvp run dds_loopback_test_bringup:dds-loopback-fvp-stats --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "DDS loopback test passed" \
     --expect "Thread analyze:" \
     --expect "Total CPU cycles used" \

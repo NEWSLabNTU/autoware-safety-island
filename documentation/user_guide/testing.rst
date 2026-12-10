@@ -26,12 +26,15 @@ Unit test (node + DDS round-trip)
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run unit_test_bringup:fvp-aemv8r-smp --expect "=== All Tests Passed ===" --timeout 200
+  $ nros run unit_test_bringup:unit-test-fvp --expect "=== All Tests Passed ===" --timeout 200
 
-Runs ``actuation_module/src/asi_tests/asi_unit_test/src/unit_test.cpp`` as an image of its own
-(``src/test_bringup/unit_test``) on every board that runs it: the FVP
-(``fvp-aemv8r-smp``), the FreeRTOS POSIX simulator (``freertos-posix``) and
-QEMU's ``mps3-an536-freertos``. ``nros run`` builds the image when it is
+Runs the ``asi_unit_test::UnitTest`` component
+(``actuation_module/src/asi_tests/asi_unit_test``), launched by
+``src/unit_test_bringup``, on every board that runs it: the FVP
+(``unit-test-fvp``), the FreeRTOS POSIX simulator (``unit-test-posix``) and
+QEMU's mps3-an536 (``unit-test-an536``). Like the controller, each test is a
+nano-ros component with a launch file and contract, and nano-ros generates
+the image's entry. ``nros run`` builds the image when it is
 stale and passes once the line has appeared. A Zephyr image builds against
 this checkout's west workspace (``west init -l actuation_module`` and
 ``west update`` at the repository root): ``nros`` finds it from
@@ -48,9 +51,9 @@ DDS publisher only
 
   $ ./build.sh --dds-publisher
 
-Builds ``actuation_module/src/asi_tests/asi_dds_pub_test_zephyr/src/dds_pub.cpp`` as
-the image ``dds_pub_test_bringup:fvp-aemv8r-smp`` (``-tap`` with ``--network
-tap``; ``src/test_bringup/dds_pub_test``). The firmware creates a DDS
+Builds ``actuation_module/src/asi_tests/asi_dds_pub_test/src/dds_pub.cpp`` as
+the image ``dds_pub_test_bringup:dds-pub-fvp`` (``-tap`` with ``--network
+tap``; ``src/dds_pub_test_bringup``). The firmware creates a DDS
 writer and publishes sample messages in a loop. Pair with a DDS subscriber
 on another machine (for example ``ddsperf``) to validate discovery and
 network path.
@@ -63,9 +66,9 @@ DDS subscriber only
 
   $ ./build.sh --dds-subscriber
 
-Builds ``actuation_module/src/asi_tests/asi_dds_sub_test_zephyr/src/dds_sub.cpp`` as
-the image ``dds_sub_test_bringup:fvp-aemv8r-smp`` (``-tap`` with ``--network
-tap``; ``src/test_bringup/dds_sub_test``). The firmware creates a DDS
+Builds ``actuation_module/src/asi_tests/asi_dds_sub_test/src/dds_sub.cpp`` as
+the image ``dds_sub_test_bringup:dds-sub-fvp`` (``-tap`` with ``--network
+tap``; ``src/dds_sub_test_bringup``). The firmware creates a DDS
 reader and logs every message it receives. Pair with an external publisher
 to validate the inbound path.
 
@@ -76,15 +79,15 @@ CAN output
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run can_output_test_bringup:fvp-aemv8r-smp --expect "CAN output tests passed" \
+  $ nros run can_output_test_bringup:can-output-fvp --expect "CAN output tests passed" \
       --forbid "ZEPHYR FATAL ERROR" --timeout 200
 
-Runs ``actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp`` as an image of its own
-(``src/test_bringup/can_output_test``) on the FVP. The test validates the
+Runs ``actuation_module/src/asi_tests/asi_can_output_test/src/can_output_test.cpp`` as an image of its own
+(``src/can_output_test_bringup``) on the FVP. The test validates the
 control-command encoder and the output modes, then sends a command through
 nano-ros's CAN frame driver over ``zephyr,can-loopback`` and reads the frames
 back. ``./build.sh --can-output-test`` builds the same image (with ``--network
-tap``, its ``fvp-aemv8r-smp-tap`` image for the UDP tunnel below). The
+tap``, its ``can-output-fvp-tap`` image for the UDP tunnel below). The
 ``freertos-posix`` controller image sends through nano-ros's SocketCAN backend
 on its ``[image.<id>.can] device`` (``vcan0``). See ``demo/can_carla_bridge/README.md``.
 
@@ -158,12 +161,12 @@ or by hand:
 
 .. code-block:: console
 
-  $ (cd actuation_module && nros build can_output_test_bringup:fvp-aemv8r-smp-tap)
+  $ (cd actuation_module && nros build can_output_test_bringup:can-output-fvp-tap)
   $ scripts/run-in-netns.sh --vcan --tap -- \
       actuation_module/test/run-fvp-tap-tunnel.sh
 
-The program is the image ``can_output_test_bringup:fvp-aemv8r-smp-tap``
-(``actuation_module/src/test_bringup/can_output_test/system.toml``): the
+The program is the image ``can_output_test_bringup:can-output-fvp-tap``
+(``actuation_module/src/can_output_test_bringup/system.toml``): the
 controller's tap network (``net-fvp-tap.toml``, ``prj-fvp-tap.conf``) plus
 ``CAN_ONLY`` over the UDP tunnel (``output_can_only.conf``,
 ``can_udp_tunnel.conf``), and ``run.nic = { tap = "tap0" }`` for the model.
@@ -196,11 +199,11 @@ DDS loopback
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run dds_loopback_test_bringup:fvp-aemv8r-smp --expect "DDS loopback test passed" --timeout 200
+  $ nros run dds_loopback_test_bringup:dds-loopback-fvp --expect "DDS loopback test passed" --timeout 200
 
 Runs ``actuation_module/src/asi_tests/asi_dds_loopback_test/src/dds_loopback_test.cpp`` as an image of its own
-(``src/test_bringup/dds_loopback_test``), on the same boards as the unit
-test. ``dds_loopback_test_bringup:fvp-aemv8r-smp-stats`` adds the thread
+(``src/dds_loopback_test_bringup``), on the same boards as the unit
+test. ``dds_loopback_test_bringup:dds-loopback-fvp-stats`` adds the thread
 runtime statistics; the FVP lane runs it with ``--settle`` so the console
 holds the whole thread-analyzer report for its stack check.
 ``./build.sh --dds-loopback-test`` still builds it as a Zephyr test program,

@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!--
+  Copyright (c) 2026, NEWSLab NTU.
+  SPDX-License-Identifier: Apache-2.0
+
+  dds_pub_test_bringup: the one node of the test image. Its endpoints and timer are
+  stated in system.contract.yaml beside this file.
+-->
+<launch>
+  <node pkg="asi_dds_pub_test" exec="dds_pub_test" name="dds_test_pub"/>
+</launch>

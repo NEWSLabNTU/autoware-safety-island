@@ -1,0 +1,8 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The workspace's package roots beside `src/`. nano-ros finds component
+# packages one level below each root, and the test programs are grouped one
+# level deeper, under src/asi_tests/.
+[workspace]
+package_paths = ["src/asi_tests"]

@@ -1,0 +1,70 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The DDS loopback test (asi_dds_loopback_test::DdsLoopbackTest): one node
+# publishes a steering report and receives it back. It prints "DDS loopback
+# test passed" after two round trips. CI runs
+#
+#   nros run dds_loopback_test_bringup:<image> --expect "DDS loopback test passed"
+#
+# The test is a nano-ros component, launched by launch/system.launch.xml and
+# sized from launch/system.contract.yaml; each image's entry is generated, as
+# the controller's is. The os_config paths resolve from this directory.
+
+[system]
+name           = "dds_loopback_test_bringup"
+features       = ["param_services"]
+rmw            = "cyclonedds"
+domain_id      = 0
+default_launch = "system.launch.xml"
+
+[[component]]
+pkg   = "asi_dds_loopback_test"
+class = "asi_dds_loopback_test::DdsLoopbackTest"
+name  = "dds_loopback_test"
+
+[image_defaults]
+# The take buffer is not derived.
+knobs.executor.subscription_buffer_bytes = 16384
+
+# The FreeRTOS POSIX simulator, over host Cyclone DDS.
+[image.dds-loopback-posix]
+board   = "freertos-posix"
+profile = "RelWithDebInfo"
+
+# QEMU mps3-an536 (emulated Cortex-R52), lwIP over the LAN9118.
+[image.dds-loopback-an536]
+board   = "mps3-an536-freertos"
+profile = "RelWithDebInfo"
+
+# ARM FVP Base_RevC AEMv8-R, Zephyr, on the model's user-mode network, with
+# the controller FVP image's Kconfig (the same fragments and board network
+# file), so the test runs on the configuration the controller ships with.
+[image.dds-loopback-fvp]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+]
+knobs.memory.heap_bytes = 8388608
+
+# [image.dds-loopback-fvp] with the thread runtime statistics (Layer 1 of the
+# real-time evaluation, documentation/design/rt_evaluation_zephyr.rst): the
+# controller's prj-trace-stats.conf, whose thread analyzer prints the
+# per-thread stack and CPU report the FVP lane's stack check reads.
+[image.dds-loopback-fvp-stats]
+board     = "fvp-aemv8r-smp"
+os_config = [
+  "../controller_bringup/zephyr/net-fvp.toml",
+  "../controller_bringup/zephyr/prj-actuation.conf",
+  "../controller_bringup/zephyr/prj-fvp.conf",
+  "../controller_bringup/zephyr/prj-trace-stats.conf",
+]
+knobs.memory.heap_bytes = 8388608
+
+# The host image the census builds and runs to count the component's
+# entities for every cross image above (the same launch file, on nano-ros's
+# `linux` board).
+[image.dds-loopback-linux]
+board = "linux"

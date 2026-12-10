@@ -110,19 +110,19 @@ trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
 kill "${SNTP_PID}" 2>/dev/null || true
 echo "AN536 smoke OK: R52 boot + lwIP + controller markers + control-loop spin"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup), on the same board. Their entry is the program's own
-# package; nros run takes its executable from the build (nano-ros issue 2752).
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup), on the same board; nano-ros
+# generates each image's entry, as for the controller.
 echo "Phase 3 - unit test on QEMU (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build unit_test_bringup:mps3-an536-freertos && \
-    "${NROS_CLI}" run unit_test_bringup:mps3-an536-freertos --timeout 120 \
+    "${NROS_CLI}" build unit_test_bringup:unit-test-an536 && \
+    "${NROS_CLI}" run unit_test_bringup:unit-test-an536 --timeout 120 \
       --expect "=== All Tests Passed ===" )
 
 echo "Phase 4 - DDS loopback test on QEMU (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build dds_loopback_test_bringup:mps3-an536-freertos && \
-    "${NROS_CLI}" run dds_loopback_test_bringup:mps3-an536-freertos --timeout 120 \
+    "${NROS_CLI}" build dds_loopback_test_bringup:dds-loopback-an536 && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:dds-loopback-an536 --timeout 120 \
       --expect "Starting DDS loopback test" \
       --expect "STEERING REPORT" \
       --expect "DDS loopback test passed" )

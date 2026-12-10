@@ -1,0 +1,23 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Node interface contract for system.launch.xml (dds_loopback_test_bringup).
+
+version: 1
+
+nodes:
+  dds_loopback_test:
+    paths:
+      on_timer:
+        trigger: { timer: { rate: 1Hz } }
+        output: [steering]
+    sub:
+      steering_in: { sampled: true }
+    pub:
+      steering: {}
+
+topics:
+  /vehicle/status/steering_status:
+    type: autoware_vehicle_msgs/msg/SteeringReport
+    pub: [dds_loopback_test/steering]
+    sub: [dds_loopback_test/steering_in]

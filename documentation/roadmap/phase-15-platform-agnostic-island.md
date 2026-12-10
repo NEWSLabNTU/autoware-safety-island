@@ -2400,21 +2400,25 @@ Three goals, checked on nano-ros-next 4d07827:
    The FreeRTOS SNTP task (`board_wall_clock.cpp`) stays by ruling: nano-ros
    ships no lwIP SNTP and `source = "board"` is the supported path.
 2. A ROS/colcon workspace that nano-ros knows, sources under `src/`. The
-   workspace root is `actuation_module/`. This pass moved every test source
-   into its package: `src/asi_tests/<pkg>/src/`, the host tests and the vcan
-   sender to `src/controller_pkg/test/`. The DDS publisher and subscriber
-   became packages and images of their own (`asi_dds_{pub,sub}_test_zephyr`,
-   `test_bringup/dds_{pub,sub}_test`), and the hand-run west application
-   `test/zephyr_app` is gone: `build.sh`'s test flags build the test images
-   with `nros build`. `actuation_module/test/` keeps only integration
-   scripts and the rosbag data. The Zephyr twins stay until I55, #6200: a
-   package whose CMakeLists finds Zephyr is a west application for every
-   image, so one package cannot serve a Zephyr and a host image.
-3. nano-ros's declarative design: `system.toml`, `system.launch.xml` and
-   `system.contract.yaml` drive the controller images. The test images'
-   entries are hand-written programs sized by their census; a contract
-   needs launch-file nodes, so giving them one means making each test a
-   component.
+   workspace root is `actuation_module/`. Every test source is in its
+   package: the five test programs under `src/asi_tests/<pkg>/src/`, the
+   host tests and the vcan sender in `src/controller_pkg/test/`.
+   `actuation_module/test/` keeps only integration scripts and the rosbag
+   data, and the hand-run west application `test/zephyr_app` is gone.
+   `nros.toml` names `src/asi_tests` as a package root, since nano-ros finds
+   packages one level below each root.
+3. nano-ros's declarative design. The controller: `system.toml`,
+   `system.launch.xml`, `system.contract.yaml`. The five test programs (unit,
+   DDS loopback, CAN output, DDS publisher, DDS subscriber) are now
+   components too, each launched by a bringup of its own at
+   `src/<program>_bringup/` with a launch file and contract, so nano-ros
+   generates every test entry and the Zephyr twin packages are gone (which
+   also makes I55's ask moot for the island). Each bringup has a
+   `<prefix>-linux` host image for the census. What it took: bringups must
+   sit directly under `src/`, image ids are unique across the workspace
+   (`unit-test-posix`, `dds-loopback-fvp`, ...), a node that subscribes to
+   its own topic marks that input `sampled: true`, and timers take an
+   `rclcpp::Duration` (the `std::chrono` overload is hosted-only).
 
 ## Findings to decide
 

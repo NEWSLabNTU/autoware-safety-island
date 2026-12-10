@@ -1,0 +1,41 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Node interface contract for system.launch.xml (dds_pub_test_bringup).
+
+version: 1
+
+nodes:
+  dds_test_pub:
+    paths:
+      on_timer:
+        trigger: { timer: { rate: 10Hz } }
+        output: [steering_status, trajectory, kinematic_state, acceleration, operation_mode]
+    pub:
+      steering_status: {}
+      trajectory: {}
+      kinematic_state: {}
+      acceleration: {}
+      operation_mode: {}
+
+topics:
+  /vehicle/status/steering_status:
+    type: autoware_vehicle_msgs/msg/SteeringReport
+    external: sub
+    pub: [dds_test_pub/steering_status]
+  /planning/trajectory:
+    type: autoware_planning_msgs/msg/Trajectory
+    external: sub
+    pub: [dds_test_pub/trajectory]
+  /localization/kinematic_state:
+    type: nav_msgs/msg/Odometry
+    external: sub
+    pub: [dds_test_pub/kinematic_state]
+  /localization/acceleration:
+    type: geometry_msgs/msg/AccelWithCovarianceStamped
+    external: sub
+    pub: [dds_test_pub/acceleration]
+  /system/operation_mode/state:
+    type: autoware_adapi_v1_msgs/msg/OperationModeState
+    external: sub
+    pub: [dds_test_pub/operation_mode]

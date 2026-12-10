@@ -47,9 +47,11 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
                              umbrella, support sources;
                              a Zephyr module for the application's Kconfig
                              symbols (zephyr/module.yml, zephyr/Kconfig)
-    asi_tests/               The test programs, one package each (source in
-                             src/); asi_<program>_zephyr = its Zephyr west app
-    test_bringup/            One bringup per test program (its images)
+    asi_tests/               The test programs, one nano-ros component package
+                             each (found through nros.toml package_paths)
+    <program>_bringup/       One bringup per test program: system.toml +
+                             launch file + contract (unit_test, dds_loopback_test,
+                             can_output_test, dds_pub_test, dds_sub_test)
   test/                      Integration scripts (vcan, tap tunnel, re-sync)
                              and the rosbag replay data
 build.sh                     Top-level build driver
@@ -83,15 +85,15 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
   the `fvp-tap*` / `*-stats` / `*-trace*` image). Sizing is knob rows in
   system.toml, never exported variables (an exported one wins over a row).
 - The unit and DDS loopback tests are images on every board:
-  `nros run unit_test_bringup:<board> --expect ... --forbid ...` (and
-  `dds_loopback_test_bringup:<board>`, its `fvp-aemv8r-smp-stats` image,
-  and the FVP-only `can_output_test_bringup:fvp-aemv8r-smp`;
-  src/test_bringup; on Zephyr the entry is
-  src/asi_tests/asi_<program>_zephyr, a west application, whose
-  `nano_ros_add_executable` states no DEPLOY).
+  `nros run unit_test_bringup:unit-test-<posix|an536|fvp> --expect ...`
+  (and `dds_loopback_test_bringup:dds-loopback-<...>`, its
+  `dds-loopback-fvp-stats` image, and the FVP-only
+  `can_output_test_bringup:can-output-fvp`). Each test is a component, so
+  nano-ros generates every entry; image ids are unique across the workspace,
+  and each bringup has a `<prefix>-linux` host image for the census.
 - `./build.sh --unit-test | --dds-publisher | --dds-subscriber |
   --can-output-test | --dds-loopback-test` on the FVP build one test
-  program's image (`nros build <program>_bringup:fvp-aemv8r-smp[-tap|-stats]`,
+  program's image (`nros build <program>_bringup:<prefix>-fvp[-tap|-stats]`,
   by --network / --trace-stats); use one `-d` per program.
 - CI lanes run locally as `.github/scripts/run-freertos-posix-ci.sh`,
   `run-freertos-an536-ci.sh` and `run-zephyr-fvp-ci.sh` from the repo root
