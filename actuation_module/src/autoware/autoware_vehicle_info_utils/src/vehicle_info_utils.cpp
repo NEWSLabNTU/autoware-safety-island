@@ -16,7 +16,7 @@
 
 namespace autoware::vehicle_info_utils
 {
-VehicleInfoUtils::VehicleInfoUtils(AsiNode & node)
+VehicleInfoUtils::VehicleInfoUtils(rclcpp::Node & node)
 {
   const auto wheel_radius_m = node.declare_parameter<double>("wheel_radius");
   const auto wheel_width_m = node.declare_parameter<double>("wheel_width");

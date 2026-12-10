@@ -31,8 +31,8 @@ set(_asi_newlib_cross FALSE)
 if(TARGET zephyr_interface)
   set(_asi_zephyr TRUE)
 elseif(NROS_PLATFORM STREQUAL "freertos")
-  # Bare-metal FreeRTOS on a Cortex-R52 (mps3-an536, S32Z270): newlib, no
-  # pthreads. The POSIX simulator is a host build.
+  # Bare-metal FreeRTOS on a Cortex-R52 (mps3-an536, S32Z270): newlib, lwIP.
+  # The POSIX simulator is a host build.
   if(CMAKE_SYSTEM_PROCESSOR STREQUAL "cortex-r52")
     set(_asi_newlib_cross TRUE)
   endif()
@@ -72,24 +72,6 @@ endif()
 # says whether it is used.
 if(NOT _asi_zephyr)
   target_compile_definitions(asi_common INTERFACE CONFIG_CONTROL_CMD_CAN_OUTPUT=1)
-endif()
-
-if(_asi_newlib_cross)
-  # newlib's <pthread.h> declares the types but implements nothing on
-  # arm-none-eabi, and common/logger needs mutexes. The FreeRTOS-backed shim
-  # shadows it, staged into a directory of its own so that nothing else
-  # lands ahead of the system headers.
-  set(_asi_pthread_dir "${CMAKE_CURRENT_BINARY_DIR}/newlib-pthread-shim")
-  configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/platform/freertos/s32z2/pthread.h"
-    "${_asi_pthread_dir}/pthread.h" COPYONLY)
-  target_include_directories(asi_common BEFORE INTERFACE "${_asi_pthread_dir}")
-  # The shim's task-create switch: NXP's GCC/ARM_CR52_GIC port needs its
-  # xTaskCreate*Fpu variants; the upstream GCC/ARM_CRx_No_GIC port has only
-  # the plain creators. The port is a provisioning fact (FREERTOS_PORT).
-  if("${FREERTOS_PORT}$ENV{FREERTOS_PORT}" MATCHES "ARM_CR52_GIC")
-    target_compile_definitions(asi_common INTERFACE ASI_S32Z2_NXP_PORT=1)
-  endif()
 endif()
 
 # --- Support sources ---------------------------------------------------------

@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <pthread.h>
 
 #include "autoware/autoware_msgs/messages.hpp"
 #include "common/can/can_platform.hpp"
@@ -26,7 +25,6 @@ public:
   /// three-frame batch; it is the application's choice, not the image's.
   bool init(const bool want_fd = false, const char * device = nullptr)
   {
-    LockGuard lock(mutex_);
     fd_active_ = false;
     initialized_ = platform::can_init(want_fd, device);
     if (initialized_) {
@@ -37,7 +35,6 @@ public:
 
   bool initialized() const
   {
-    LockGuard lock(mutex_);
     return initialized_;
   }
 
@@ -45,7 +42,6 @@ public:
     const ControlMsg & msg, const ControlCommandOutputMode mode,
     const CommandSupervisionStatus & supervision = {})
   {
-    LockGuard lock(mutex_);
 
     if (!output_mode_uses_can(mode)) {
       return true;
@@ -88,28 +84,8 @@ public:
   }
 
 private:
-  class LockGuard
-  {
-  public:
-    explicit LockGuard(pthread_mutex_t & mutex)
-    : mutex_(mutex)
-    {
-      pthread_mutex_lock(&mutex_);
-    }
-
-    ~LockGuard()
-    {
-      pthread_mutex_unlock(&mutex_);
-    }
-
-    LockGuard(const LockGuard &) = delete;
-    LockGuard & operator=(const LockGuard &) = delete;
-
-  private:
-    pthread_mutex_t & mutex_;
-  };
-
-  mutable pthread_mutex_t mutex_ = PTHREAD_MUTEX_INITIALIZER;
+  // No lock: the controller opens the device in its constructor, before the
+  // executor spins, and sends from its control timer alone (one sched task).
   bool initialized_{false};
   bool fd_active_{false};
   uint16_t sequence_{0U};

@@ -34,7 +34,7 @@ using autoware::universe_utils::calcDistance2d;
 using autoware::universe_utils::normalizeRadian;
 using autoware::universe_utils::rad2deg;
 
-MPC::MPC(AsiNode & node) : m_logger(node.get_logger()), m_clock(node.get_clock())
+MPC::MPC(rclcpp::Node & node) : m_logger(node.get_logger()), m_clock(node.get_clock())
 {
 }
 

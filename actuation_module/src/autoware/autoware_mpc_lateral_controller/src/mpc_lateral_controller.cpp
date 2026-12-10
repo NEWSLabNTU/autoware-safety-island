@@ -37,7 +37,7 @@ using namespace common::logger;
 namespace autoware::motion::control::mpc_lateral_controller
 {
 
-MpcLateralController::MpcLateralController(AsiNode & node)
+MpcLateralController::MpcLateralController(rclcpp::Node & node)
 : logger_(node.get_logger()), clock_(node.get_clock())
 {
   m_mpc = std::make_unique<MPC>(node);
@@ -148,7 +148,7 @@ MpcLateralController::~MpcLateralController()
 }
 
 std::shared_ptr<VehicleModelInterface> MpcLateralController::createVehicleModel(
-  const double wheelbase, const double steer_lim, const double steer_tau, AsiNode & node)
+  const double wheelbase, const double steer_lim, const double steer_tau, rclcpp::Node & node)
 {
   std::shared_ptr<VehicleModelInterface> vehicle_model_ptr;
 
@@ -184,7 +184,7 @@ std::shared_ptr<VehicleModelInterface> MpcLateralController::createVehicleModel(
 }
 
 std::shared_ptr<QPSolverInterface> MpcLateralController::createQPSolverInterface(
-  AsiNode & node)
+  rclcpp::Node & node)
 {
   std::shared_ptr<QPSolverInterface> qpsolver_ptr;
 
@@ -200,7 +200,7 @@ std::shared_ptr<QPSolverInterface> MpcLateralController::createQPSolverInterface
 }
 
 std::shared_ptr<SteeringOffsetEstimator> MpcLateralController::createSteerOffsetEstimator(
-  const double wheelbase, AsiNode & node)
+  const double wheelbase, rclcpp::Node & node)
 {
   const std::string ns = "steering_offset.";
   const auto vel_thres = node.declare_parameter<double>(ns + "update_vel_threshold");
@@ -410,7 +410,7 @@ void MpcLateralController::setTrajectory(
   // negative-difference guard against non-monotonic peer stamps, the same
   // unbounded-growth signature through the other exit of this loop — live
   // in trajectory_buffer_policy.hpp, where they are host-tested
-  // (test/test_trajectory_buffer_policy.cpp); see that header for the full
+  // (controller_pkg/test/test_trajectory_buffer_policy.cpp); see that header for the full
   // rationale of each.
   namespace policy = trajectory_buffer_policy;
   const bool already_buffered = !m_trajectory_buffer.empty() &&
@@ -594,7 +594,7 @@ bool MpcLateralController::isMpcConverged()
   return (max_steering_value - min_steering_value) < m_mpc_converged_threshold_rps;
 }
 
-void MpcLateralController::declareMPCparameters(AsiNode & node)
+void MpcLateralController::declareMPCparameters(rclcpp::Node & node)
 {
   m_mpc->m_param.prediction_horizon = node.declare_parameter<int>("mpc_prediction_horizon");
   m_mpc->m_param.prediction_dt = node.declare_parameter<double>("mpc_prediction_dt");

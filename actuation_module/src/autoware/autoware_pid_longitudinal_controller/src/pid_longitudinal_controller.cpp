@@ -31,7 +31,7 @@ using namespace common::logger;
 
 namespace autoware::motion::control::pid_longitudinal_controller
 {
-PidLongitudinalController::PidLongitudinalController(AsiNode & node)
+PidLongitudinalController::PidLongitudinalController(rclcpp::Node & node)
 : logger_(node.get_logger()), clock_(node.get_clock())
 {
   using std::placeholders::_1;
