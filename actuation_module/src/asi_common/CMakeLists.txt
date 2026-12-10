@@ -86,8 +86,9 @@ if(_asi_newlib_cross)
   target_include_directories(asi_common BEFORE INTERFACE "${_asi_pthread_dir}")
   # The shim's task-create switch: NXP's GCC/ARM_CR52_GIC port needs its
   # xTaskCreate*Fpu variants; the upstream GCC/ARM_CRx_No_GIC port has only
-  # the plain creators. The port is a provisioning fact (FREERTOS_PORT).
-  if("${FREERTOS_PORT}$ENV{FREERTOS_PORT}" MATCHES "ARM_CR52_GIC")
+  # the plain creators. The port is a board fact: the island's board
+  # asi-s32z270-rtd states it (ASI_S32Z2_NXP_PORT).
+  if(ASI_S32Z2_NXP_PORT)
     target_compile_definitions(asi_common INTERFACE ASI_S32Z2_NXP_PORT=1)
   endif()
 endif()

@@ -1,0 +1,23 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Board network file of the FreeRTOS S32Z270 image ([image.s32z2], board
+# asi-s32z270-rtd): the NETC ETH0 port on the bench LAN. nano-ros renders it
+# into the image's NROS_APP_CONFIG.network, which the board's netif
+# (c/s32z2_netif.c) configures; lwIP runs no DHCP client, so the address is
+# static.
+#
+# The values are the legacy FreeRTOS lane's bench network (its lwip_bringup.c):
+# the board at .105, the bench host -- the Autoware side and the DDS peer -- at
+# .101 as the gateway.
+#
+# UNVERIFIED for this image: no S32Z board has run it yet. Confirm the subnet
+# and the host address on the first hardware run.
+
+[eth0]
+network = "s32z2-bench"
+address = "192.168.0.105"
+
+[network.s32z2-bench]
+subnet  = "192.168.0.0/24"
+gateway = "192.168.0.101"
