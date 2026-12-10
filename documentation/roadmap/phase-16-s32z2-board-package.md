@@ -146,12 +146,32 @@ software, still links the S32Z2 controller.
 - B6. Hardware: flash and boot on the X-S32Z27X-DC kit (needs a board on the
   bench): console, NETC link, DDS with Autoware, the SNTP wall clock.
 
-## Open questions
+## Answered (2026-12-10, nano-ros cffca7e61a)
 
-- Does a FreeRTOS image built on the CMake road (`nros build`) need the
-  board's Rust crate, or only its CMake module? nano-ros's own S32Z board
-  package declares `build_type nros_cargo`.
-- Can the nano-ros FreeRTOS CMake helpers (`nros_freertos_build_kernel`,
-  `nros_freertos_build_lwip`, `nros_freertos_integrate`) build an external
-  kernel and lwIP tree from an out-of-tree board, or does the module compile
-  them itself as the legacy lane did?
+- **No board crate needed on the CMake road.** `nros check asi-s32z270-rtd`
+  accepts either road: a `board_crate` (the Rust road) or
+  `cmake/nano-ros-board-asi-s32z270-rtd.cmake` (the C/C++ road). The island's
+  images are C++, so the package ships only the CMake module. `nros build`
+  passes it as `-DNROS_BOARD_MODULE=<file>`
+  (`share/nano-ros/cmake/NanoRosBoardModule.cmake`), and the module reaches
+  nano-ros's shared FreeRTOS glue through `NROS_SOURCE_DIR`.
+- **nano-ros's FreeRTOS helpers take NXP's trees.**
+  `nros_freertos_build_kernel` needs a kernel with upstream's
+  `CMakeLists.txt`: NXP's `FreeRTOS/Source` has one, with
+  `portable/GCC/ARM_CR52_GIC`, a vendor port the helper builds as
+  `A_CUSTOM_PORT` (every `*.c` in the port directory). So the module copies the
+  kernel into the build directory at configure time, applies
+  `vendor_patched/port.c.patch` there, and points `FREERTOS_DIR` at the copy.
+  `nros_freertos_build_lwip` needs `src/Filelists.cmake` and a contrib
+  directory with `sys_arch.c`: NXP's `stacks/tcpip/lwip` (2.2.1) and
+  `stacks/tcpip/code/ports/OS/FreeRTOS` match. NXP's `sys_arch.c` also needs
+  `code/ports/osif/rtd` and `code/ports/platform/generic/gcc/setting` on its
+  include path (the legacy lane's list).
+- **Configuration headers.** nano-ros's S32Z board config
+  (`FreeRTOSConfig.h` on `nros_freertos_family_config.h`, with
+  `nrosconfigTASK_CREATE_FPU 1` for the NXP port's per-task FP context) and the
+  S32 Config Tools output (its own `FreeRTOSConfig.h`, `lwipopts.h`) both
+  name these headers. The board's `config/` directory must come first on the
+  include path and decide; which generated settings it keeps (tick rate, heap,
+  NETC buffer counts) is B2's first task, checked against the legacy lane's
+  include order.
