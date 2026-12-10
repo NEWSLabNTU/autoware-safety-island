@@ -1,0 +1,53 @@
+# Board descriptor for `asi-s32z270-rtd`.
+#
+# A board is a PACKAGE: this file says what the board
+# lowers to, and the `package.xml` beside it announces that the board
+# exists. Both are required — a descriptor with no announcement is
+# refused, because it would resolve here and be invisible to every
+# consumer that reaches providers through `provider_scan`.
+
+[[board]]
+names = ["asi-s32z270-rtd"]
+platform = "freertos"
+toolchain = "stable"
+# `platform_feature` is derived from the platform's family, so it
+# is not written here.
+# `hosted-main` when the host OS owns `main`, `zephyr-staticlib` on
+# Zephyr, `board-run` when the board crate's `run()` is the entry.
+# NOT derivable from `platform`: freertos carries both hosted and bare
+# boards.
+entry_kind = "board-run"
+# An EMPTY list is a statement, not an omission: a deploy naming a
+# netstack this board does not support is refused.
+supported_netstacks = []
+
+# The board's marker type, which `nros::main!` names and `nros build`
+# hands it. Required for a board with a Rust entry: no in-tree table
+# knows this board. A Linux host board reuses the in-tree one,
+# `::nros_board_linux::LinuxBoard`.
+# [board.entry]
+# type = "::my_board::MyBoard"
+
+# How this board runs, when it has an emulator or a
+# twin: `emulator = "qemu:<machine>" | "fvp:<model>" |
+# "renode:<platform>"`. The support registry reads
+# it from here. A QEMU board adds the line's facts, which `nros build`
+# prints and the generated cargo settings use as `runner`:
+#
+# [board.run]
+# emulator = "qemu:<machine>"
+#
+# [board.run.qemu]
+# system = "arm"            # qemu-system-<system>
+# cpu = "cortex-m3"
+# icount = "shift=auto"
+# semihosting = true
+# nic_model = "lan9118"
+#
+# [board.console]
+# kind = "semihosting"      # stdio | serial | rtt | semihosting
+
+[board.capabilities]
+heap = true
+atomics = true
+threads = true
