@@ -29,7 +29,13 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-06: 650d92fbb0, the dated nightly nros-nightly-2026-12-06
+    # ON main, 2026-12-08: cffca7e61a, the dated nightly nros-nightly-2026-12-09
+    # (153 commits past 650d92fbb0). An nros13 canary: release/nros13 is cut
+    # from main on 2027-01-05 and never re-cut, so main regressions the
+    # island would hit must be found and fixed on main before then. The
+    # s32z270 west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-06: 650d92fbb0, the dated nightly nros-nightly-2026-12-06
     # (82 commits past f9328488ab). Adds issue 2901's per-key launch-seed
     # probe (#5571, re-landing #5039 after issue 3020's has_parameter() fix
     # #5546), so the CARLA image's three differing args no longer stop every
@@ -402,7 +408,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 650d92fbb06e3b3e08925ae09b5782af44c3c6c2
+      revision: cffca7e61af65a6ff6f5a34ccc141510139840cf
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
