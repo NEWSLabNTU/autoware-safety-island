@@ -43,7 +43,7 @@ nros_cli_select
 #
 # Plus zenoh for the test entries' census host. See nros_provision in
 # ci-helpers.sh.
-nros_provision mps3-an536-freertos:cyclonedds linux:cyclonedds linux:zenoh
+nros_provision mps3-an536-freertos:cyclonedds s32z270-freertos:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
 # install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
@@ -54,7 +54,8 @@ if [ "${NROS_CLI_MODE}" = "release" ]; then
   # The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
   # DDS) from the SDK store, as the nano-ros book provisions a board.
   ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
+      "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds && \
+      "${NROS_CLI}" setup s32z270-freertos --rmw cyclonedds )
 fi
 
 echo "Phase 1 - AN536 (emulated Cortex-R52) controller build"
@@ -88,6 +89,14 @@ echo "Phase 1b - nros configure --check"
 #     steps its time by +1000 s 15 s after its first answer, and the island,
 #     re-asking its board hook every 2 s (clock.board_resync_interval_ms),
 #     says "Stamp clock moved: +1000 s" once its stamps follow.
+# The S32Z270 hardware image ([image.s32z2], the island's board
+# asi-s32z270-rtd) needs the NXP software, which CI never has. Its link-only
+# twin builds the same controller for the same Cortex-R52 on nano-ros's
+# s32z270-freertos board, so a change that breaks the ARMv8-R link of the
+# S32Z2 image's code is caught here. It does not boot (no NXP port, no NETC).
+echo "Phase 1c - S32Z2 link-only controller build"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:s32z2-linkonly )
+
 echo "Phase 2 - runtime smoke on QEMU (nros run)"
 python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 \
     --step-seconds 1000 --step-after-seconds 15 &

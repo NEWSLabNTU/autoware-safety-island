@@ -32,7 +32,7 @@ NETWORK_PROFILE="default"
 TRACE_ENABLED=0
 TRACE_STATS_ENABLED=0
 TRACE_RING_ENABLED=0
-RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-s32z2" "freertos-an536")
+RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-s32z2" "freertos-s32z2-linkonly" "freertos-an536")
 ZEPHYR_TARGET_LIST=("fvp_baser_aemv8r_smp" "s32z270dc2_rtu0_r52@D")
 ZEPHYR_TARGET=${ZEPHYR_TARGET_LIST[0]} # Default target is fvp_baser_aemv8r_smp
 ZEPHYR_TARGET_SET=0
@@ -74,7 +74,11 @@ function usage() {
   echo -e "    zephyr-s32z      Zephyr on S32Z hardware."
   echo -e "    freertos-posix   FreeRTOS POSIX runtime for local validation."
   echo -e "    freertos-posix-carla  The POSIX runtime bound to the CARLA ego (integration/carla)."
-  echo -e "    freertos-s32z2   FreeRTOS on S32Z2 hardware (nano-ros lane, phase-4 W5.b)."
+  echo -e "    freertos-s32z2   FreeRTOS on S32Z2 hardware: the island's board asi-s32z270-rtd,"
+  echo -e "                     built against the NXP software (S32_RTD_PATH, FREERTOS_PATH, LWIP_PATH,"
+  echo -e "                     S32CT_GENERATED_DIR; documentation/roadmap/phase-16-s32z2-board-package.md)."
+  echo -e "    freertos-s32z2-linkonly  The same controller on nano-ros's s32z270-freertos board:"
+  echo -e "                     no NXP software, links but does not boot (CI)."
   echo -e "    freertos-an536   FreeRTOS on QEMU mps3-an536 (emulated Cortex-R52; phase-6)."
   echo ""
   echo -e "${GREEN}    Examples:${NC}"
@@ -245,13 +249,13 @@ function normalize_platform() {
         BUILD_DIR="build/freertos-posix-carla"
       fi
       ;;
-    freertos-s32z2)
+    freertos-s32z2|freertos-s32z2-linkonly)
       if [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
         echo -e "${RED}-t is only valid for Zephyr platforms${NC}" 1>&2
         exit 1
       fi
       if [ "${BUILD_DIR_SET}" = "0" ]; then
-        BUILD_DIR="build/freertos-s32z2"
+        BUILD_DIR="build/${BUILD_PLATFORM}"
       fi
       ;;
     freertos-an536)
@@ -281,8 +285,8 @@ function normalize_platform() {
     exit 1
   fi
 
-  if [ "${BUILD_PLATFORM}" = "freertos-s32z2" ] && [ "${BUILD_TEST_FLAG}" != "0" ]; then
-    echo -e "${RED}Test build options are not supported for --platform freertos-s32z2${NC}" 1>&2
+  if [ "${BUILD_PLATFORM#freertos-s32z2}" != "${BUILD_PLATFORM}" ] && [ "${BUILD_TEST_FLAG}" != "0" ]; then
+    echo -e "${RED}Test build options are not supported for --platform ${BUILD_PLATFORM}${NC}" 1>&2
     exit 1
   fi
 }
@@ -532,6 +536,25 @@ function build_freertos_nros() {
   require_nros_checkout
   nros_cli_select || exit 1
   local nros_cli_bin="${NROS_CLI}"
+  # The island's own board packages (asi-s32z270-rtd) are out of nano-ros's
+  # tree; nano-ros's board catalog finds them through this path.
+  export NROS_EXTRA_BOARD_PATH="${ROOT_DIR}/actuation_module/board_packages${NROS_EXTRA_BOARD_PATH:+:${NROS_EXTRA_BOARD_PATH}}"
+  if [ "${image}" = "s32z2" ]; then
+    # The hardware image builds against the NXP software, which is never
+    # committed or fetched. Say which variable is missing before nano-ros
+    # provisions anything; the board's CMake module checks the trees.
+    local nxp_var missing=0
+    for nxp_var in S32_RTD_PATH FREERTOS_PATH LWIP_PATH S32CT_GENERATED_DIR; do
+      if [ -z "${!nxp_var:-}" ]; then
+        echo -e "${RED}${nxp_var} is not set.${NC}" 1>&2
+        missing=1
+      fi
+    done
+    if [ "${missing}" = "1" ]; then
+      echo -e "${RED}--platform freertos-s32z2 builds against the NXP S32Z software (documentation/roadmap/phase-16-s32z2-board-package.md, \"Getting the NXP software\"). Without it, build --platform freertos-s32z2-linkonly.${NC}" 1>&2
+      exit 1
+    fi
+  fi
   if [ "${NROS_CLI_MODE}" = "release" ] && [ "${image#freertos-posix}" = "${image}" ]; then
     # On the release path a cross board's sources (FreeRTOS kernel, lwIP, the
     # Cyclone DDS tree) come from the SDK store, not modules/nros's
@@ -563,17 +586,6 @@ function build_freertos_nros() {
   # Native arguments to the CMake configure nros build drives. The build
   # type is the image's `profile` (system.toml).
   local native=()
-  # The kernel and its port are provisioning facts, passed on only when the
-  # machine states them: by default the board uses nano-ros's pinned kernel
-  # and the upstream GCC/ARM_CRx_No_GIC port (link-complete). NXP hardware
-  # (scripts/provision-nxp-freertos.sh) exports FREERTOS_DIR and
-  # FREERTOS_PORT=GCC/ARM_CR52_GIC.
-  if [ -n "${FREERTOS_DIR:-}" ]; then
-    native+=(-DFREERTOS_DIR="${FREERTOS_DIR}")
-  fi
-  if [ -n "${FREERTOS_PORT:-}" ]; then
-    native+=(-DFREERTOS_PORT="${FREERTOS_PORT}")
-  fi
   # Stated either way: nros build reuses the image's CMake cache, where an
   # earlier ON would otherwise stay. freertos-posix-carla shares that cache
   # (same board and configuration hash), so it states the flag too.
@@ -631,13 +643,17 @@ function build_freertos_posix_carla() {
   build_freertos_nros freertos-posix-carla "POSIX (CARLA)" actuation_posix_entry
 }
 
-# The NXP S32Z270 image. Without the NXP SDK it LINK-COMPLETES against the
-# board bundle's in-tree GCC/ARM_CRx_No_GIC port and weak netif stubs;
-# hardware provisioning (scripts/provision-nxp-freertos.sh) points
-# FREERTOS_DIR/FREERTOS_PORT at the patched NXP GCC/ARM_CR52_GIC port and
-# enables src/s32z2_board_glue via S32_RTD_PATH.
+# The NXP S32Z270 hardware image: the island's board asi-s32z270-rtd
+# (actuation_module/board_packages), built against the NXP software named by
+# S32_RTD_PATH, FREERTOS_PATH, LWIP_PATH and S32CT_GENERATED_DIR.
 function build_freertos_s32z2_nros() {
   build_freertos_nros s32z2 "S32Z2" actuation_s32z2_entry
+}
+
+# The same controller on nano-ros's s32z270-freertos board: no NXP software,
+# so it links anywhere (CI) and does not boot.
+function build_freertos_s32z2_linkonly_nros() {
+  build_freertos_nros s32z2-linkonly "S32Z2 (link-only)" actuation_s32z2_linkonly_entry
 }
 
 # The EMULATED Cortex-R52 image (QEMU mps3-an536). Same CPU and kernel port as
@@ -668,6 +684,9 @@ case "${BUILD_PLATFORM}" in
     ;;
   freertos-s32z2)
     build_freertos_s32z2_nros
+    ;;
+  freertos-s32z2-linkonly)
+    build_freertos_s32z2_linkonly_nros
     ;;
   freertos-an536)
     build_freertos_an536_nros
