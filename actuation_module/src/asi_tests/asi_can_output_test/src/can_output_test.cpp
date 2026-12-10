@@ -406,6 +406,23 @@ static void test_zephyr_can_output_loopback()
   ASSERT_MSG(expected_first.ok, "first expected frame set encodes");
   ASSERT_MSG(expected_second.ok, "second expected frame set encodes");
 
+  for (std::size_t index = 0U; index < expected_first.count; ++index) {
+    log_info(
+      "CAN loopback: expect id=0x%x extended=%d dlc=%u",
+      static_cast<unsigned>(expected_first.frames[index].id),
+      expected_first.frames[index].extended ? 1 : 0,
+      static_cast<unsigned>(expected_first.frames[index].dlc));
+  }
+  {
+    struct can_bus_err_cnt err_cnt{};
+    enum can_state state{};
+    const int state_rc = ::can_get_state(device, &state, &err_cnt);
+    log_info(
+      "CAN loopback: state_rc=%d state=%d mode=0x%x queued=%u",
+      state_rc, static_cast<int>(state), static_cast<unsigned>(::can_get_mode(device)),
+      static_cast<unsigned>(k_msgq_num_used_get(&zephyr_can_rx_msgq)));
+  }
+
   struct can_frame received{};
   for (std::size_t index = 0U; index < expected_first.count; ++index) {
     ASSERT_MSG(k_msgq_get(&zephyr_can_rx_msgq, &received, K_MSEC(500)) == 0, "first Zephyr CAN frame is received");
