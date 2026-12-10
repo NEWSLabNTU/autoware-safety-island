@@ -5,8 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Phase 16 - the island's own S32Z2 FreeRTOS board package
 
-Status: started 2026-12-10 on branch `asi-s32z2-board` (off `nano-ros-next`
-3202e85, pin cffca7e61a). B0 and B1 are done; B2 is next.
+Status: branch `asi-s32z2-board` (off `nano-ros-next` 3202e85, pin
+cffca7e61a). B0-B5 done 2026-12-10: `[image.s32z2]` builds and links on the
+island's board against the NXP software. B6, the first boot, needs a kit on
+the bench.
 
 ## Decision
 
@@ -40,7 +42,9 @@ The configuration no longer needs upstream's private
 it headless from NXP's stock example. The stock `.mex` is enough because the
 island's FreeRTOS tick runs on the Arm generic timer and its UART9 console is
 set up in the board code, so no PIT or UART component is generated. The
-`s32ct_config` submodule stays an optional source.
+private repository's `s32ct_config` submodule is gone (B3): its files were
+generated from a modified `.mex` with other symbol names, which this board's
+code does not use.
 
 ## Getting the NXP software
 
@@ -82,45 +86,57 @@ paste NXP source lines into a patch that goes public.
 
 ## Design
 
-A workspace board package, reached through `NROS_EXTRA_BOARD_PATH`, as
-nano-ros's "Add a board" guide describes:
+A workspace board package, reached through `NROS_EXTRA_BOARD_PATH` (build.sh
+sets it), as nano-ros's "Add a board" guide describes:
 
 ```
-actuation_module/board_packages/
-  nros-board-asi-s32z270-rtd/
-    nros-board.toml   descriptor: board `asi-s32z270-rtd`, freertos, lwip
-    package.xml       the board announcement
-    cmake/nano-ros-board-asi-s32z270-rtd.cmake   the C/C++ road
-    config/           FreeRTOSConfig.h, lwipopts.h (island-written)
+actuation_module/board_packages/nros-board-asi-s32z270-rtd/
+  nros-board.toml     descriptor: asi-s32z270-rtd, freertos, lwip, CMake road
+  package.xml         the board announcement
+  cmake/nano-ros-board-asi-s32z270-rtd.cmake   the whole build
+  config/             FreeRTOSConfig.h, lwipopts.h, arch/cc.h
+  c/                  board_entry.c   main() and the app task (UART console)
+                      board_s32z2.c   clocks, pins, UART9, newlib, FreeRTOS hooks
+                      s32z2_netif.c   strong nros_board_register_netif (NETC)
+                      ethif_shim.c    EthIf callbacks -> eth_port.c
+                      cp15_arm.S      ARM-mode CP15/GIC helpers, IRQ/undef vectors
+                      operator_new.cpp  C++ allocation on the heap_4 pool
+  ld/                 INSERT fragments for NXP's RAM linker script
+  vendor_patched/     port.c.patch, eth_port.c.patch (our diffs only)
+  docs/legacy-lane-bringup.md   the legacy lane's bench notes (wiring, debugger)
 ```
 
 The CMake module refuses a configure without the four variables above,
-naming the step that gets each. It builds the image from:
+naming this document. It builds:
 
-- the kernel: `$FREERTOS_PATH/Source` with the `GCC/ARM_CR52_GIC` port, and
-  `port.c` patched at configure time into the build directory
-  (`s32z2_board_glue/vendor_patched/port.c.patch`, the Thumb-resume fix);
-- lwIP: `$LWIP_PATH/lwip` (2.2.1) with NXP's FreeRTOS `sys_arch.c`, and
-  `eth_port.c` patched at configure time (`vendor_patched/eth_port.c.patch`);
-- the RTD drivers the legacy lane compiled (Eth_43_NETC, EthSwt_43_NETC,
-  EthIf, Mcu Clock_Ip, Port Siul2_Port_Ip, Uart Linflexd, Platform, BaseNXP),
-  plus the generated configuration from `$S32CT_GENERATED_DIR`;
-- NXP's startup and linker script from the FreeRTOS example, in place,
-  with the legacy lane's link fixes (the `--wrap` list for the Thumb
-  `core_utility.s` helpers, the INSERT fragments for heap, node stack,
-  NETC descriptors and unwind tables, the `--defsym` aliases);
-- the island's glue: `s32z2_board_glue` (strong `nros_board_register_netif` /
-  `nros_board_poll_netif`, `lwip_bringup.c`, `ethif_shim.c`) and the board
-  wall clock (`board_wall_clock.cpp`).
+- **kernel**: a copy of `$FREERTOS_PATH/Source` in the build tree with
+  `port.c.patch` applied (the ARM-state solicited-resume CPSR fix), port
+  `GCC/ARM_CR52_GIC` built by nano-ros's `nros_freertos_build_kernel` as a
+  vendor port, `port.c` on its `_S32DS_FREERTOS_` branch;
+- **lwIP**: NXP's `lwip/` 2.2.1 core with its bundled upstream
+  `contrib/ports/freertos` `sys_arch.c` (`nros_freertos_build_lwip`'s
+  default), not NXP's `code/ports/OS/FreeRTOS` one: nano-ros's socket use needs
+  per-thread netconn semaphores (`LWIP_NETCONN_SEM_PER_THREAD`, nano-ros issue
+  0906), which NXP's lacks;
+- **BSP**, an OBJECT library (nothing names the vector table or the hook
+  overrides, so an archive would drop them): NXP's startup code from the
+  FreeRTOS R52 example, the RTD drivers the NETC path and the clocks need (Det,
+  BaseNXP, Eth_43_NETC, EthSwt_43_NETC, Mcu `Clock_Ip*`, Port `Siul2_Port_Ip`,
+  the default `SchM_*`), the generated configuration, `eth_port.c` patched,
+  `generic_timer.c` (the tick), and the package's C;
+- **entry**: `c/board_entry.c` with nano-ros's shared FreeRTOS glue
+  (`network_glue.c`, task glue, sched tasks, the C runner), in the application
+  target where the image's `NROS_APP_CONFIG` is visible.
 
 The source of truth for every workaround is the hardware-proven legacy lane,
-upstream `main`'s `actuation_module/freertos_s32z2/CMakeLists.txt` (787 lines;
-each workaround carries its reason there). The port keeps those reasons.
+upstream `main`'s `actuation_module/freertos_s32z2/CMakeLists.txt`; each one
+kept carries its reason in the module or the file it lives in.
 
-`[image.s32z2]` moves from `s32z270-freertos` (nano-ros's in-tree board,
-link-only) to `asi-s32z270-rtd`. The link-only image stays as
-`[image.s32z2-linkonly]` on `s32z270-freertos` so CI, which has no NXP
-software, still links the S32Z2 controller.
+`[image.s32z2]` is on `asi-s32z270-rtd`, with its static address in
+`controller_bringup/freertos/net-s32z2.toml` (192.168.0.105, gateway .101: the
+legacy bench network, unverified for this image). `[image.s32z2-linkonly]` is
+the same controller on nano-ros's `s32z270-freertos`, which CI builds
+(`build.sh --platform freertos-s32z2-linkonly`; the AN536 lane's phase 1c).
 
 ## Steps
 
@@ -131,47 +147,101 @@ software, still links the S32Z2 controller.
 - B1. Scaffold the board package (`nros board new asi-s32z270-rtd
   --platform freertos --out-of-tree board_packages`). Done 2026-12-10.
 - B2. Descriptor and CMake module: kernel, port patch, lwIP, linker and
-  startup; `nros board info` / `nros check asi-s32z270-rtd` resolve it. Find
-  out whether a CMake-road FreeRTOS image needs a board crate, and if it
-  does, a minimal one on the family crate.
-- B3. The RTD driver set, the generated configuration and
-  `s32z2_board_glue` wired in; `S32_RTD_PATH` no longer stops
-  `s32z2_board_glue` (its FATAL_ERROR goes).
-- B4. `[image.s32z2]` on the new board links: `./build.sh --platform
-  freertos-s32z2` with the variables set. Record text / data / bss, compare
-  with the legacy lane's image.
+  startup. Done 2026-12-10.
+- B3. The RTD driver set, the generated configuration and the NETC glue
+  wired in. Done 2026-12-10: `src/s32z2_board_glue` is gone, its glue and
+  patches moved into the board package, and the private `s32ct_config`
+  submodule with it.
+- B4. `[image.s32z2]` on the new board links. Done 2026-12-10:
+  `./build.sh --platform freertos-s32z2` with the four variables set.
+  `nros build` reports text 1,822,436 + data 192,492 + bss 3,661,816 B (the
+  bss includes the 3 MiB heap_4 pool), 52.5 % of int_sram. Placement:
+  code, constructors, unwind tables, the heap and nano-ros's executor arenas
+  in int_sram (0x3210_0000, 7 MiB); `.sram_data` 166 KiB of the 512 KiB
+  int_sram_dram; the NETC descriptor rings and buffers in the non-cacheable
+  SRAM (0x3180_0000). For comparison, nano-ros's link-only board links the same
+  controller at text 1,597,764 + data 21,400 + bss 1,192,060 B; the legacy
+  lane's image was never built here (its private configuration is not
+  available).
 - B5. CI keeps linking the S32Z2 controller without NXP software
-  (`[image.s32z2-linkonly]`), and the docs (user guide, AGENTS.md) point at
-  this phase for the hardware image.
-- B6. Hardware: flash and boot on the X-S32Z27X-DC kit (needs a board on the
-  bench): console, NETC link, DDS with Autoware, the SNTP wall clock.
+  (`[image.s32z2-linkonly]`, built in the AN536 job), and the docs point at
+  this phase. Done 2026-12-10.
+- B6. Hardware: load and boot on the X-S32Z27X-DC kit. Needs a kit on the
+  bench and a debug probe; see "First boot" below.
 
-## Answered (2026-12-10, nano-ros cffca7e61a)
+## What B2-B4 found
 
-- **No board crate needed on the CMake road.** `nros check asi-s32z270-rtd`
-  accepts either road: a `board_crate` (the Rust road) or
-  `cmake/nano-ros-board-asi-s32z270-rtd.cmake` (the C/C++ road). The island's
-  images are C++, so the package ships only the CMake module. `nros build`
-  passes it as `-DNROS_BOARD_MODULE=<file>`
-  (`share/nano-ros/cmake/NanoRosBoardModule.cmake`), and the module reaches
-  nano-ros's shared FreeRTOS glue through `NROS_SOURCE_DIR`.
-- **nano-ros's FreeRTOS helpers take NXP's trees.**
-  `nros_freertos_build_kernel` needs a kernel with upstream's
-  `CMakeLists.txt`: NXP's `FreeRTOS/Source` has one, with
-  `portable/GCC/ARM_CR52_GIC`, a vendor port the helper builds as
-  `A_CUSTOM_PORT` (every `*.c` in the port directory). So the module copies the
-  kernel into the build directory at configure time, applies
-  `vendor_patched/port.c.patch` there, and points `FREERTOS_DIR` at the copy.
-  `nros_freertos_build_lwip` needs `src/Filelists.cmake` and a contrib
-  directory with `sys_arch.c`: NXP's `stacks/tcpip/lwip` (2.2.1) and
-  `stacks/tcpip/code/ports/OS/FreeRTOS` match. NXP's `sys_arch.c` also needs
-  `code/ports/osif/rtd` and `code/ports/platform/generic/gcc/setting` on its
-  include path (the legacy lane's list).
-- **Configuration headers.** nano-ros's S32Z board config
-  (`FreeRTOSConfig.h` on `nros_freertos_family_config.h`, with
-  `nrosconfigTASK_CREATE_FPU 1` for the NXP port's per-task FP context) and the
-  S32 Config Tools output (its own `FreeRTOSConfig.h`, `lwipopts.h`) both
-  name these headers. The board's `config/` directory must come first on the
-  include path and decide; which generated settings it keeps (tick rate, heap,
-  NETC buffer counts) is B2's first task, checked against the legacy lane's
-  include order.
+- **No board crate on the CMake road.** `nros check` accepts a
+  `cmake_module` alone. But an out-of-tree board must state its Rust triple
+  and the Cortex-R52 C flags in `cargo_config`: nano-ros's Rust crates compile
+  C through cc-rs, and an in-tree board gets those flags from its SDK-index
+  row (`arch = "cortex-r52"`), which an out-of-tree board does not have.
+  Without them cc-rs fails with "-mfloat-abi=hard: selected architecture lacks
+  an FPU".
+- **The tick clock is 40 MHz, not 800 MHz.** NXP's port computes the tick from
+  `configCPU_CLOCK_HZ` as the generic timer's counter frequency (the 40 MHz
+  FXOSC system counter). nano-ros's in-tree S32Z board states 800 MHz there;
+  this board states 40 MHz, as NXP's configuration does.
+- **Interrupt priorities are NXP's.** `config/FreeRTOSConfig.h` takes nano-ros's
+  family configuration and replaces the priority macros with the port's
+  (lowest 0x0F, max syscall 1, 5 priority bits) and puts the heap in
+  `.freertos_heap` (`configAPPLICATION_ALLOCATED_HEAP 1`).
+- **No semihosting.** nano-ros's `freertos_c_entry.c` and `freertos_hooks.c`
+  print through ARM semihosting, an SVC into the kernel on a kit with no
+  debugger attached. The board compiles neither: `c/board_entry.c` is that
+  entry's boot sequence over the UART, and `c/board_s32z2.c` defines the hooks
+  and `nros_board_freertos_console_write`. The image has no `svc #0x123456`.
+- **The UART is a 40-line driver of our own.** NXP's lwIP example has no UART
+  component, so the generated configuration has no `Linflexd_Uart_Ip`
+  structure; LINFLEXD9 is programmed directly (115200 8N1 from the 48 MHz
+  LIN9 clock the generated clock configuration gates on). Its TX pad
+  (SIUL2_5 PORT150 ALT1) is set by hand, as on the legacy lane.
+- **The S32 Design Studio wizard headers.** `Siul2_Port_Ip_Defines.h` is not
+  in S32 Config Tools' output; S32DS's project wizard copies it from the RTD's
+  `BaseNXP/wizard_data/S32Z2XX`, which the module puts last on the include path.
+- **NXP's script places no `.init_array` and no unwind tables.**
+  `ld/init_array.ld` and `ld/unwind.ld` place them (the Cyclone type-support
+  registrations are constructors; with the index placed, C++ exceptions
+  unwind, which the legacy lane's discard did not allow).
+- **nano-ros's executor arenas do not fit int_sram_dram.** ~800 KiB of
+  `.bss` (`__nros_sched_task_executor_storage`, `EXECUTOR_BACKING`) against
+  512 KiB. `ld/bss_in_sram.ld` moves nano-ros's Rust library `.bss`, the
+  generated entry's and the newlib heap into int_sram, as loaded zeros, and
+  `main()` clears the range again (NXP's zero table cannot be extended).
+- **ld crashes on the debug sections.** binutils' ld segfaults linking this
+  image with DWARF (the RelWithDebInfo profile), as the legacy lane found; the
+  board links with `--strip-debug`. Symbols and the map file remain.
+- **C at -O0.** The kernel, lwIP and the BSP build at `ASI_S32Z2_C_OPT`
+  (default `-O0`), the legacy lane's hardware finding. nano-ros's own C and
+  the controller keep the profile's `-O2`. On the legacy lane, mixing -O0 and
+  -O2 *within C++* broke DDS at boot; here all C++ is at one level.
+
+## First boot (B6)
+
+What the bench needs:
+
+- the X-S32Z27X-DC kit, powered (8-36 V on J2), J7 Ethernet 0 on the bench
+  LAN, the J11 USB-C console (`/dev/ttyUSB0`, 115200 8N1);
+- a debug probe on J6 JTAG that can load an ELF into the RTU0 R52's RAM: NXP's
+  S32 Debug Probe with S32 Design Studio's debugger (`s32dbg`; the lab's S32DS
+  install has no debugger component yet: install it from the IDE's update
+  sites), or a Lauterbach TRACE32 (NXP's example ships `debug_t32/` scripts).
+  The image is linked for RAM (`linker_ram_r52.ld`) and entered at
+  `Reset_Handler`; booting from flash is later work.
+
+What to look for on the console, in order:
+
+1. `asi-s32z270-rtd: S32Z270 RTU0 R52, FreeRTOS + nano-ros`, then the I/D-cache
+   lines (both `on`). Nothing at all: the UART pad, the LIN9 clock or the baud
+   divisor (`c/board_s32z2.c`).
+2. `asi-s32z270-rtd: initialising NETC...`, the RX clock line `switched`, and
+   `NETC up, static IP 192.168.0.105`. A hang before it: the tick (no
+   scheduler progress) or the NETC init.
+3. `asi-s32z270-rtd: network ready`, then the controller's own lines
+   (`Controller Node Started`, `Actuation Safety Island is Live`).
+4. From the bench host: ping 192.168.0.105; then DDS with Autoware on domain 2
+   and the SNTP verdict line (`nros: wall clock from board`).
+
+Things to suspect first, all untested on silicon: the tick rate (a 1 s
+`vTaskDelay` that takes 20 s means `configCPU_CLOCK_HZ`), the interrupt
+priorities, the int_sram `.bss` move, and the network file's addresses.

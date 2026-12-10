@@ -36,15 +36,13 @@ stack (issue #14).
 Build tree layout
 -----------------
 
-The Phase 5 build is an additional CMake entry point under
-``actuation_module/freertos_s32z2/`` that does not modify the existing
-``actuation_module/freertos/`` POSIX-simulator build or the Zephyr boards under
-``actuation_module/boards/``. The kernel and lwIP configuration are the nano-ros board package's
-(``nros-board-s32z270-freertos``). The NETC lwIP bring-up lives in
-``actuation_module/src/s32z2_board_glue/`` (``board/lwip_bringup.c``,
-``board/lwip_init.h``), called from the board's strong netif hook in
-``src/s32z2_netif_glue.c``. Of the former S32Z2 PAL headers only the newlib
-``pthread.h`` shim remains, under
+The Phase 5 build was an additional CMake entry point under
+``actuation_module/freertos_s32z2/`` (upstream ``main``). Its successor is the
+island's board package ``actuation_module/board_packages/nros-board-asi-s32z270-rtd``
+(phase 16): its CMake module builds NXP's kernel, lwIP, startup code and RTD
+drivers, and its ``c/s32z2_netif.c`` carries the NETC lwIP bring-up this
+section describes, behind nano-ros's strong netif hook. Of the former S32Z2 PAL
+headers only the newlib ``pthread.h`` shim remains, under
 ``actuation_module/src/asi_common/include/platform/freertos/s32z2/``.
 
 Boot bring-up (B-1)

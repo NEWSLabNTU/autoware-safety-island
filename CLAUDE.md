@@ -29,14 +29,18 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
   west.yml                   West manifest (zephyr v3.7.0, nano-ros pin)
   nros-codegen.toml          Message field bounds for codegen
   nros-sdk.lock              SDK tool versions (`nros setup`)
+  board_packages/
+    nros-board-asi-s32z270-rtd/  The island's FreeRTOS S32Z270 board (NXP RTD,
+                             kernel, lwIP; NXP software never committed;
+                             documentation/roadmap/phase-16-*.md)
   src/
     controller_pkg/          The controller component (rclcpp API) + the vendored
                              autoware_trajectory_follower_node (the node class)
     visionpilot_msgs/, safety_island_msgs/  Supervision message packages
     controller_bringup/      system.toml (images, sched tasks, knob rows) + launch
                              file + contract; zephyr/ = the Zephyr images'
-                             os_config fragments (prj-*.conf, overlays)
-    s32z2_board_glue/        NXP S32Z2 FreeRTOS board glue
+                             os_config fragments (prj-*.conf, overlays);
+                             freertos/ = the S32Z2 image's network file
     autoware/                Vendored Autoware packages, one ament package each as
                              upstream (MPC, PID, follower base, motion, universe and
                              vehicle-info utils, interpolation)
@@ -74,7 +78,7 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
   same release's tag commit. `--dev-cli` / `NROS_DEV_CLI=1` builds the CLI
   from `modules/nros` instead, for unreleased nano-ros (branch
   `nano-ros-next`).
-- `./build.sh --platform zephyr-fvp|zephyr-s32z|freertos-posix|freertos-an536|freertos-s32z2 -d <dir>`
+- `./build.sh --platform zephyr-fvp|zephyr-s32z|freertos-posix|freertos-an536|freertos-s32z2|freertos-s32z2-linkonly -d <dir>`
   runs `nros build <image>` (images in controller_bringup/system.toml; on
   the FVP `--network tap`, `--trace-stats`, `--trace`, `--trace-ring` pick
   the `fvp-tap*` / `*-stats` / `*-trace*` image). Sizing is knob rows in
