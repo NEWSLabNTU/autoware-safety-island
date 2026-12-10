@@ -30,7 +30,19 @@ export CMAKE_PREFIX_PATH=""
 export NROS_REPO_DIR="${NROS}"
 
 echo "Phase 1 - FreeRTOS POSIX (nano-ros) controller build"
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:freertos-posix )
+build_log="$(mktemp)"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:freertos-posix ) 2>&1 | tee "${build_log}"
+# nros build names the executable it produced (build.sh reads the same line);
+# the rosbag replay (Phase 8) runs it directly.
+controller_entry="$(sed -n 's/^  artifact: //p' "${build_log}" | tail -1)"
+rm -f "${build_log}"
+if [ -z "${controller_entry}" ] || [ ! -x "${controller_entry}" ]; then
+  echo "nros build controller_bringup:freertos-posix reported no executable artifact." >&2
+  exit 1
+fi
+# The stable link build.sh leaves (release.yml stages the binary from it).
+mkdir -p "${ROOT_DIR}/build/freertos-posix"
+ln -sfn "${controller_entry}" "${ROOT_DIR}/build/freertos-posix/actuation_posix_entry"
 
 # nros build ran `nros configure` before the cmake configure; this asserts nothing it writes
 # is missing or stale afterwards (nano-ros's CI hook for the same check).
@@ -144,5 +156,12 @@ python3 "${ROOT_DIR}/.github/scripts/check-bridge-contract.py"
 echo "Phase 7 - CAN UDP tunnel pack/unpack"
 python3 "${ROOT_DIR}/demo/can_tunnel_bridge/test_datagram.py"
 echo "CAN UDP datagram tests OK"
+
+# The rosbag replay (upstream AWF #77, ported to the nano-ros image): the
+# recorded follower inputs go into the Phase 1 controller over DDS, its
+# control_cmd is compared with Autoware's own follower for the same bag, and
+# when the bag ends the source watchdogs must latch SI_STOP.
+echo "Phase 8 - Rosbag replay against the Autoware reference, then source-loss stop"
+"${ROOT_DIR}/.github/scripts/run-freertos-posix-replay-ci.sh" "${controller_entry}"
 
 echo "FreeRTOS POSIX (nano-ros) runtime validation OK"

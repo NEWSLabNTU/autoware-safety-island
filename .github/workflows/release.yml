@@ -166,7 +166,17 @@ jobs:
   build-freertos:
     name: FreeRTOS POSIX Runtime Build (${{ matrix.arch }})
     needs: verify-tag
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        # One archive per architecture, named as `uname -m` prints it, so a
+        # consumer picks its own with actuation_freertos-$(uname -m).tar.gz
+        # (upstream AWF #96). The pinned devcontainer is multi-arch.
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     container:
       # Pinned, so a tag always builds with the same toolchain. Move it to the
       # devcontainer-<sha> tag docker-build-push.yml published when .devcontainer changes.
@@ -218,11 +228,17 @@ jobs:
       # The nano-ros entry links CycloneDDS from the nano-ros SDK store
       # (libddsc.so.0); a plain Ubuntu host has neither, so the library ships
       # beside the binary and the smoke job puts that directory on the loader
-      # path. The binary keeps upstream's release name.
+      # path. The binary keeps upstream's release name. One archive per
+      # architecture: two libddsc.so.0 cannot sit side by side in the release.
       - name: Stage the binary and its CycloneDDS library
         shell: bash
         run: |
           set -euo pipefail
+          machine="$(uname -m)"
+          if [ "${machine}" != "${{ matrix.arch }}" ]; then
+            echo "built on ${machine}, expected ${{ matrix.arch }}" >&2
+            exit 1
+          fi
           out=build/freertos-posix/release
           mkdir -p "${out}"
           cp build/freertos-posix/actuation_posix_entry \
@@ -231,20 +247,21 @@ jobs:
           test -n "${ddsc}"
           cp -L "${ddsc}" "${out}/libddsc.so.0"
           ls -l "${out}"
+          tar -C "${out}" -czf "actuation_freertos-${machine}.tar.gz" actuation_freertos libddsc.so.0
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: freertos-posix
-          path: build/freertos-posix/release/
+          name: actuation_freertos-${{ matrix.arch }}
+          path: actuation_freertos-${{ matrix.arch }}.tar.gz
           retention-days: 1
 
   smoke-freertos:
     # The released POSIX binary must start on a plain Ubuntu host, not only in
     # the devcontainer it was built in: pin the glibc floor (22.04) and the
-    # current LTS (24.04), with Cyclone choosing the interface and with one
-    # named in CYCLONEDDS_URI.
-    name: FreeRTOS POSIX smoke (${{ matrix.image }})
+    # current LTS (24.04), on each architecture's own runner, with Cyclone
+    # choosing the interface and with one named in CYCLONEDDS_URI.
+    name: FreeRTOS POSIX smoke (${{ matrix.arch }}, ${{ matrix.image }})
     needs: build-freertos
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -268,14 +285,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x bin/actuation_freertos
+          archive="actuation_freertos-${{ matrix.arch }}.tar.gz"
+          tar -C bin -xzf "bin/${archive}"
+          binary=actuation_freertos
+          chmod +x "bin/${binary}"
           for env in "" 'CYCLONEDDS_URI=<General><Interfaces><NetworkInterface name="lo" presence_required="true"/></Interfaces></General>'; do
             echo "::group::${{ matrix.image }} ${env:-<default>}"
             set +e
             env_args=()
             [ -n "$env" ] && env_args=(-e "$env")
             docker run --rm -v "$PWD/bin:/si:ro" -e LD_LIBRARY_PATH=/si "${env_args[@]}" \
-              "${{ matrix.image }}" timeout 15s /si/actuation_freertos > run.log 2>&1
+              "${{ matrix.image }}" timeout 15s "/si/${binary}" > run.log 2>&1
             rc=$?
             set -e
             cat run.log

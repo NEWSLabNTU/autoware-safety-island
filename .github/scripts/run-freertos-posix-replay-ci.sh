@@ -9,13 +9,14 @@
 # controller latches SI_STOP and keeps publishing the stop command.
 #
 # Needs ROS 2 and the Autoware message packages (the devcontainer has both)
-# and the controller binary: pass its path, or build build/freertos-posix
-# first.
+# and the controller: pass the path of the `controller_bringup:freertos-posix`
+# image's executable (run-freertos-posix-ci.sh passes the one its `nros build`
+# reported), or build build/freertos-posix first (build.sh links it there).
 
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-CONTROLLER="${1:-${ROOT_DIR}/build/freertos-posix/actuation_freertos}"
+CONTROLLER="${1:-${ROOT_DIR}/build/freertos-posix/actuation_posix_entry}"
 OUT_DIR="${ROOT_DIR}/build/freertos-posix-replay"
 ROSBAG_DIR="${ROOT_DIR}/actuation_module/test/rosbag_test"
 
@@ -41,11 +42,13 @@ source "/opt/ros/${ROS_DISTRO:-humble}/setup.bash"
 source /opt/autoware/setup.bash
 set -u
 
-# The controller is built for domain 2 on the loopback interface. The ROS side
-# joins it there and discovers it over unicast, so the test does not depend on
-# multicast being enabled on "lo". MaxMessageSize matches the controller's
-# receive limit (demo/bridge/cyclonedds-domain2.xml).
-export ROS_DOMAIN_ID=2
+# The freertos-posix image is built for domain 0 (controller_bringup/system.toml
+# domain_id; the domain is compile-time on nano-ros). Both sides read this
+# CYCLONEDDS_URI (nano-ros's hosted Cyclone reads it when it opens the
+# session): the loopback interface, discovered over unicast, so the test does
+# not depend on multicast being enabled on "lo". MaxMessageSize matches the
+# controller's receive limit (demo/bridge/cyclonedds-domain2.xml).
+export ROS_DOMAIN_ID=0
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI='<CycloneDDS><Domain id="any"><General><Interfaces><NetworkInterface name="lo"/></Interfaces><AllowMulticast>false</AllowMulticast><MaxMessageSize>1400B</MaxMessageSize></General><Discovery><ParticipantIndex>auto</ParticipantIndex><MaxAutoParticipantIndex>60</MaxAutoParticipantIndex><Peers><Peer address="localhost"/></Peers></Discovery></Domain></CycloneDDS>'
 

@@ -156,8 +156,19 @@ jobs:
           retention-days: 7
 
   build-freertos:
-    name: FreeRTOS POSIX (nano-ros)
-    runs-on: ubuntu-24.04
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The release publishes the POSIX binary for both architectures, so
+          # both build and run here (upstream AWF #96). The devcontainer image
+          # is multi-arch; the amd64 job keeps the check name it always had.
+          - name: FreeRTOS POSIX (nano-ros)
+            runner: ubuntu-24.04
+          - name: FreeRTOS POSIX arm64 (nano-ros)
+            runner: ubuntu-24.04-arm
     container:
       image: ${{ inputs.devcontainer_image || 'ghcr.io/autowarefoundation/autoware-safety-island:devcontainer' }}
       # NET_ADMIN: the vcan roundtrip step makes vcan0 in this container's
@@ -212,8 +223,8 @@ jobs:
             modules/nros/packages/cli/target
             modules/nros/packages/cli/nros-launch-resolve/target
             modules/nros/packages/runners/target
-          key: nros-cli-freertos-${{ hashFiles('actuation_module/west.yml') }}
-          restore-keys: nros-cli-freertos-
+          key: nros-cli-freertos-${{ runner.arch }}-${{ hashFiles('actuation_module/west.yml') }}
+          restore-keys: nros-cli-freertos-${{ runner.arch }}-
 
       - name: Run FreeRTOS POSIX validation
         shell: bash

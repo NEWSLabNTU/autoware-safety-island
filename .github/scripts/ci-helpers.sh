@@ -148,6 +148,28 @@ ensure_fvp_available()
   export ARMFVP_BIN_PATH
 }
 
+# SIGTERM grace period before kill_with_timeout escalates to SIGKILL.
+CI_KILL_AFTER_SECONDS="${CI_KILL_AFTER_SECONDS:-5}"
+
+# Stop a background process: SIGTERM, wait up to [grace_seconds], then SIGKILL.
+# Used by run-freertos-posix-replay-ci.sh (upstream AWF #77).
+kill_with_timeout() {
+  local pid="$1"
+  local grace="${2:-$CI_KILL_AFTER_SECONDS}"
+
+  kill -TERM "$pid" 2>/dev/null || true
+  local i=0
+  while [ "$i" -lt "$grace" ]; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      break
+    fi
+    sleep 1
+    i=$((i + 1))
+  done
+  kill -KILL "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+}
+
 dump_log() {
   local log="$1"
   if [ -f "$log" ]; then
