@@ -115,7 +115,9 @@ inline bool scale_to_i32(const float value, const double scale, int32_t & output
   return true;
 }
 
-inline uint32_t timestamp_ms_modulo(const TimeMsg & stamp)
+// Producer timestamp in milliseconds, modulo 2^16 (wraps every 65.536 s).
+// It is producer metadata only; receivers time out on their own clock.
+inline uint16_t timestamp_ms_modulo(const TimeMsg & stamp)
 {
   const uint64_t sec_ms = static_cast<uint64_t>(stamp.sec) * 1000ULL;
   const uint64_t nsec_ms = static_cast<uint64_t>(stamp.nanosec) / 1000000ULL;

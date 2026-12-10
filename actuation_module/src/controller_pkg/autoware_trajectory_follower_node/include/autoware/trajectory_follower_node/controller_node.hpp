@@ -71,16 +71,6 @@ public:
   virtual ~Controller() {}
 
 private:
-  void reset_data_flags()
-  {
-    has_accel_ = false;
-    has_steering_ = false;
-    has_odometry_ = false;
-    has_trajectory_ = false;
-    has_operation_mode_ = false;
-  }
-
-  double timeout_thr_sec_;
   // Initialized from node parameters in the ctor's member-init list; the
   // rclcpp::Node base (which owns declare_parameter) is constructed first.
   const StartupConfig startup_config_;

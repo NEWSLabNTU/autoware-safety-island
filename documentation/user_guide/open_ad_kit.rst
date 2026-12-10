@@ -17,9 +17,10 @@ Release assets
 **************
 
 Every release from v0.2.0 on carries these assets, each listed in
-``sha256sums.txt``. From v0.4.0 on, the FreeRTOS POSIX runtime is published
-once per architecture; v0.2.0 and v0.3.0 publish a single amd64 binary named
-``actuation_freertos``.
+``sha256sums.txt``. On the nano-ros branch the FreeRTOS POSIX runtime is
+published once per architecture, as an archive holding the binary and the
+CycloneDDS library it links; v0.2.0 and v0.3.0 publish a single amd64 binary
+named ``actuation_freertos``.
 
 .. list-table::
    :widths: 30 70
@@ -27,9 +28,10 @@ once per architecture; v0.2.0 and v0.3.0 publish a single amd64 binary named
 
    * - Asset
      - Contents
-   * - ``actuation_freertos-x86_64``, ``actuation_freertos-aarch64``
+   * - ``actuation_freertos-x86_64.tar.gz``, ``actuation_freertos-aarch64.tar.gz``
      - FreeRTOS POSIX runtime for linux/amd64 and linux/arm64, named as
-       ``uname -m`` prints the architecture. Domain 2, ``DDS_ONLY`` output,
+       ``uname -m`` prints the architecture: ``actuation_freertos`` and the
+       ``libddsc.so.0`` it loads. Domain 2, ``DDS_ONLY`` output,
        compile-time DDS interface ``lo``. Built in the 22.04-based
        devcontainer on each architecture's own runner; release CI runs each in
        plain ``ubuntu:22.04`` and ``ubuntu:24.04`` containers before
@@ -52,15 +54,16 @@ Pin by release and checksum rather than copying the files:
 .. code-block:: console
 
   $ TAG=v0.4.0
-  $ BIN=actuation_freertos-$(uname -m)
+  $ ARCHIVE=actuation_freertos-$(uname -m).tar.gz
   $ BASE=https://github.com/autowarefoundation/autoware-safety-island/releases/download/${TAG}
-  $ curl -fsSL -O "${BASE}/${BIN}" -O "${BASE}/bridge-config.yaml" \
+  $ curl -fsSL -O "${BASE}/${ARCHIVE}" -O "${BASE}/bridge-config.yaml" \
       -O "${BASE}/cyclonedds-domain2.xml" -O "${BASE}/sha256sums.txt"
   $ sha256sum --check --ignore-missing sha256sums.txt
-  $ chmod +x "${BIN}"
+  $ tar -xzf "${ARCHIVE}"
 
-The binary needs only glibc, ``libstdc++`` and ``libgcc``, which every Ubuntu
-base image ships. CycloneDDS is linked statically.
+Besides the bundled ``libddsc.so.0`` the binary needs only glibc,
+``libstdc++`` and ``libgcc``, which every Ubuntu base image ships. Run it with
+the archive's directory on the loader path (``LD_LIBRARY_PATH=.``).
 
 *********************************
 Selecting the DDS interface
@@ -131,7 +134,7 @@ The other runtime switches (``SI_SUPERVISION_MODE``, ``SI_TRAJECTORY_SOURCE``,
 .. code-block:: console
 
   $ CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>' \
-      ./actuation_freertos
+      LD_LIBRARY_PATH=. ./actuation_freertos
 
 **************************************
 Keeping Autoware's own controller off

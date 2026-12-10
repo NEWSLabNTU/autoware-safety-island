@@ -134,8 +134,8 @@ priority = 9
 
 [image_defaults]
 # No knobs.params.max_parameters: nano-ros derives the store from what the
-# controller declares (150 parameters, trajectory follower + MPC lateral +
-# PID longitudinal + vehicle info + can_format, plus use_sim_time: 151
+# controller declares (149 parameters, trajectory follower + MPC lateral +
+# PID longitudinal + vehicle info + can_format, plus use_sim_time: 150
 # slots). A stated
 # value would win over the derived one.
 # The parameter store's value capacities are a board fact nano-ros no longer

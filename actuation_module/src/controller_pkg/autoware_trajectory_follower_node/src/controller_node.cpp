@@ -41,6 +41,12 @@ using namespace common::logger;
 
 namespace autoware::motion::control::trajectory_follower_node
 {
+static_assert(
+  static_cast<uint8_t>(supervision::Decision::NORMAL) == common::can::kCanDecisionNormal &&
+  static_cast<uint8_t>(supervision::Decision::SI_STOP) == common::can::kCanDecisionSiStop &&
+  static_cast<uint8_t>(supervision::Decision::HOLD) == common::can::kCanDecisionHold,
+  "the CAN status frame carries supervision::Decision values unchanged");
+
 // RFC-0044 construct-with-handle ctor. The entry hands the executor-bound
 // handle post-`rclcpp::init_in`; `rclcpp::Node(handle, name)` creates the
 // node, then the body wires the subscriptions / publishers / timer + MPC/PID.
@@ -734,25 +740,6 @@ bool Controller::processData()
   return is_ready;
 }
 
-bool Controller::isTimeOut(
-  const trajectory_follower::LongitudinalOutput & lon_out,
-  const trajectory_follower::LateralOutput & lat_out)
-{
-  // Stamp arithmetic, so the stamp clock: the follower stamped both outputs
-  // with Clock::now() this cycle. Not an input age (those are on the age
-  // clock, see the supervision checks in the control timer).
-  const auto now = Clock::now();
-  if ((now - Clock::toDouble(lat_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Lateral control command too old, control_cmd will not be published.");
-    return true;
-  }
-  if ((now - Clock::toDouble(lon_out.control_cmd.stamp)) > timeout_thr_sec_) {
-    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000, "Longitudinal control command too old, control_cmd will not be published.");
-    return true;
-  }
-  return false;
-}
-
 std::optional<trajectory_follower::InputData> Controller::createInputData()
 {
   if (!processData()) {
@@ -992,10 +979,6 @@ void Controller::callbackTimerControl()
     PROFILE_MS(cyc_t0, cyc_t_end));
 
   cycle_exit(common::diag::CycleOutcome::commanded);
-
-  // 9. Reset flags for next cycle
-  // TODO: Check if this is required, autoware version keeps publishing even there is no new data
-  // reset_data_flags();
 }
 
 void Controller::publishControlCommand(

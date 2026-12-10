@@ -2113,6 +2113,45 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
   on `RCLCPP_*_THROTTLE` (PR 4042). It lands when nros12 ships, with the pin
   moved to that release.
 
+## AWF main 7af6298 merged (2026-12-06)
+
+nano-ros-next merges upstream AWF main at 7af6298 (6 commits past ec3f08a:
+#77, #85, #96, #99, the v0.4.0 changelog and a demo TODO note). Merge, not
+rebase (user decision 2026-12-06): no force-push, and the CI run links stay
+valid. What each part became on the nano-ros side:
+
+- #77, visible subscription failures: kept ours. nano-ros's
+  `create_subscription` already stops the boot when a reader cannot be
+  created, which is what upstream's `require()` adds to the DDS build.
+- #77, monotonic watchdogs: already ours. `Clock::steady_now()` (nano-ros's
+  steady clock) is upstream's `Clock::monotonic()`; every arrival, the
+  re-enable window and the SI_STOP ramp origin run on it, and the stamps on
+  `Clock::now()`.
+- #77, the supervised CAN status frame (BREAKING): taken as is. 0x102 and
+  0x103 carry the output mode, the supervisor decision, a 16-bit timestamp,
+  the fault id and a CRC-8 over the three frames; `publishApprovedRequest`
+  passes the decision and fault id to the CAN output, and a `static_assert`
+  pins `supervision::Decision` to the frame's values.
+- #77, dead code: `timeout_thr_sec` (and `isTimeOut()`), `reset_data_flags()`,
+  `PURE_PURSUIT` and `input_staleness_gate.hpp` with its host test are gone.
+  The controller now declares 149 parameters (150 store slots with
+  `use_sim_time`); `timeout_thr_sec` left `trajectory_follower_node.param.yaml`
+  too, since check-param-seeds.py refuses a seed nothing declares.
+- #77, rosbag replay CI: ported. `run-freertos-posix-replay-ci.sh` runs the
+  Phase 1 `controller_bringup:freertos-posix` executable (the path its
+  `nros build` reports) on the image's domain 0, as Phase 8 of the POSIX lane.
+- #96, arm64 POSIX: the POSIX lane runs on amd64 and arm64
+  (`ubuntu-24.04-arm`). The release ships one archive per architecture,
+  `actuation_freertos-<arch>.tar.gz`, holding the binary and its
+  `libddsc.so.0`: two copies of the library cannot sit side by side in the
+  release.
+- #99 (docs published per release, Sphinx warnings fatal), #85 (hardware
+  requirements page): taken as is. The changelog page is frozen upstream
+  (release notes come from PR titles), so the hand-written "Unreleased" entry
+  for the CYCLONEDDS_URI switch is dropped; it is recorded above.
+- `build.sh`: ours. Upstream's `export_cyclonedds_host_env` fixes the legacy
+  CycloneDDS host build, which this branch no longer has.
+
 ## Findings to decide
 
 - `ego_nearest_dist_threshold` and `ego_nearest_yaw_threshold` are 0.0 on
@@ -2154,8 +2193,9 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
 
 - The vendored Autoware controllers (MPC lateral, PID longitudinal, utils).
 - Supervision: `supervision.hpp`, `supervision_latch.hpp`,
-  `input_staleness_gate.hpp`, `candidate_identity.hpp`, `vp_reference.hpp`,
-  `startup_config.hpp`, and their host tests.
+  `candidate_identity.hpp`, `vp_reference.hpp`, `startup_config.hpp`, and
+  their host tests. (`input_staleness_gate.hpp` was removed upstream in AWF
+  578252a, merged 2026-12-06.)
 - The CAN encoder, output mode and frame layout, `can_udp_tunnel.hpp`'s
   datagram format, `demo/can_tunnel_bridge`, `demo/can_carla_bridge`.
 - `visionpilot_msgs`, `safety_island_msgs`, `nros-codegen.toml` bounds.

@@ -279,18 +279,6 @@ function normalize_platform() {
   fi
 }
 
-# Put the CycloneDDS host tools first on PATH and LD_LIBRARY_PATH. An unset
-# LD_LIBRARY_PATH must not leave a trailing ":": the dynamic loader reads an
-# empty component as the current working directory.
-function export_cyclonedds_host_env() {
-  export PATH="${CYCLONEDDS_HOST_PREFIX}"/bin:$PATH
-  if [ -n "${LD_LIBRARY_PATH:-}" ]; then
-    export LD_LIBRARY_PATH="${CYCLONEDDS_HOST_PREFIX}"/lib:"${LD_LIBRARY_PATH}"
-  else
-    export LD_LIBRARY_PATH="${CYCLONEDDS_HOST_PREFIX}"/lib
-  fi
-}
-
 function clean() {
   rm -rf "${ROOT_DIR}"/build "${ROOT_DIR}"/install
 }
