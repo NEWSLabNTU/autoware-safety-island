@@ -78,8 +78,8 @@ if(ASI_CAN_VCAN_SENDER AND NOT TARGET app AND NROS_PLATFORM STREQUAL "freertos"
   # asi_common carries the POSIX board hook as an object, and the nros runtime
   # archives pull in the kernel.
   add_library(can_vcan_sender_obj OBJECT
-    "${_ACT_ROOT}/test/can_vcan_sender.cpp"
-    "${_ACT_ROOT}/test/can_vcan_sender_log.c")
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/can_vcan_sender.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/can_vcan_sender_log.c")
   target_include_directories(can_vcan_sender_obj PRIVATE
     $<TARGET_PROPERTY:controller_lib,INCLUDE_DIRECTORIES>)
   target_compile_definitions(can_vcan_sender_obj PRIVATE
@@ -94,9 +94,9 @@ if(ASI_CAN_VCAN_SENDER AND NOT TARGET app AND NROS_PLATFORM STREQUAL "freertos"
   add_custom_command(OUTPUT "${_variant_c}"
     COMMAND "${CMAKE_COMMAND}" -DNM=${CMAKE_NM}
       "-DOBJS=$<TARGET_OBJECTS:can_vcan_sender_obj>" -DOUT=${_variant_c}
-      -P "${_ACT_ROOT}/test/can_vcan_sender_variant.cmake"
+      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/can_vcan_sender_variant.cmake"
     DEPENDS can_vcan_sender_obj $<TARGET_OBJECTS:can_vcan_sender_obj>
-      "${_ACT_ROOT}/test/can_vcan_sender_variant.cmake"
+      "${CMAKE_CURRENT_SOURCE_DIR}/test/can_vcan_sender_variant.cmake"
     COMMAND_EXPAND_LISTS
     VERBATIM)
   # A plain host program with its own main(). On a board platform nano-ros

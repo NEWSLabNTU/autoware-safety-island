@@ -140,7 +140,7 @@ echo "Phase 2d - DDS loopback test (nros run)"
       --expect "DDS loopback test passed" )
 
 echo "Phase 3 - supervision / policy host unit tests (dependency-free)"
-cmake -S "${ROOT_DIR}/actuation_module/test/host" -B "${ROOT_DIR}/build/freertos-posix-host-tests"
+cmake -S "${ROOT_DIR}/actuation_module/src/controller_pkg/test" -B "${ROOT_DIR}/build/freertos-posix-host-tests"
 cmake --build "${ROOT_DIR}/build/freertos-posix-host-tests"
 ctest --test-dir "${ROOT_DIR}/build/freertos-posix-host-tests" --output-on-failure
 echo "host unit tests OK"

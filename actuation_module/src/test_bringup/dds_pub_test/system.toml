@@ -1,0 +1,55 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# The DDS publisher test program
+# (src/asi_tests/asi_dds_pub_test_zephyr/src/dds_pub.cpp) as a nano-ros
+# image on the FVP (Zephyr). The program publishes every controller input topic at 10 Hz, so a host subscriber (or the controller image) can check the ROS 2 to Zephyr message conversion. It runs until stopped, so
+# nros run grades it by its log lines:
+#
+#   nros run dds_pub_test_bringup:fvp-aemv8r-smp --timeout N --expect ...
+#
+# build.sh --dds-publisher builds the image that matches --network. On Zephyr an
+# owned entry is the west application itself, so the entry is
+# asi_dds_pub_test_zephyr, a package that finds Zephyr. Its Kconfig is the
+# controller's FVP image's (the same fragments and board network file), so the
+# test runs on the configuration the controller ships with. The os_config
+# paths resolve from the west application's directory
+# (src/asi_tests/asi_dds_pub_test_zephyr); ../../ is src/ from there. Each
+# image is named after its board (see test_bringup/dds_loopback_test).
+
+[system]
+name      = "dds_pub_test_bringup"
+features  = ["param_services"]
+rmw       = "cyclonedds"
+domain_id = 0
+
+[image_defaults]
+# The parameter store and the callback slots come from the program's census;
+# the take buffer is not derived.
+knobs.executor.subscription_buffer_bytes = 16384
+
+# ARM FVP Base_RevC AEMv8-R, Zephyr, on the model's user-mode network.
+[image.fvp-aemv8r-smp]
+board     = "fvp-aemv8r-smp"
+entry     = "asi_dds_pub_test_zephyr"
+os_config = [
+  "../../controller_bringup/zephyr/net-fvp.toml",
+  "../../controller_bringup/zephyr/prj-actuation.conf",
+  "../../controller_bringup/zephyr/prj-fvp.conf",
+]
+knobs.memory.heap_bytes = 8388608
+
+# The same program on the TAP network (192.168.10.2 on tap0, the
+# controller's [image.fvp-tap] network). Run it in a namespace that has tap0
+# (scripts/run-in-netns.sh --tap).
+[image.fvp-aemv8r-smp-tap]
+board     = "fvp-aemv8r-smp"
+entry     = "asi_dds_pub_test_zephyr"
+os_config = [
+  "../../controller_bringup/zephyr/net-fvp-tap.toml",
+  "../../controller_bringup/zephyr/prj-actuation.conf",
+  "../../controller_bringup/zephyr/prj-fvp.conf",
+  "../../controller_bringup/zephyr/prj-fvp-tap.conf",
+]
+knobs.memory.heap_bytes = 8388608
+run.nic = { tap = "tap0" }

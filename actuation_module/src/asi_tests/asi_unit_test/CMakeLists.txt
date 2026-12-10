@@ -1,7 +1,7 @@
 # Copyright (c) 2026, NEWSLab NTU.
 # SPDX-License-Identifier: Apache-2.0
 #
-# asi_unit_test: the test program actuation_module/test/unit_test.cpp as a nano-ros
+# asi_unit_test: the test program src/unit_test.cpp as a nano-ros
 # image. It is the entry of the images of test_bringup/unit_test (`entry =
 # "asi_unit_test"`), so `nros build` builds this package instead of generating
 # one, and `nros run unit_test_bringup:<board> --expect ...` runs it. On a board
@@ -25,6 +25,6 @@ endif()
 # ROS2_MAIN: the program keeps its own main(); on a board nano-ros renames it
 # and calls it from the board's entry, with hosted C++. The interface packages
 # package.xml names are generated and linked by the verb.
-nano_ros_add_executable(asi_unit_test "${_ACT_ROOT}/test/unit_test.cpp" ROS2_MAIN)
+nano_ros_add_executable(asi_unit_test "${CMAKE_CURRENT_SOURCE_DIR}/src/unit_test.cpp" ROS2_MAIN)
 target_link_libraries(asi_unit_test PRIVATE asi_common)
 target_compile_features(asi_unit_test PRIVATE cxx_std_17)

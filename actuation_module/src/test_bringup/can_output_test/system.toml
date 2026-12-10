@@ -1,4 +1,4 @@
-# The can_output_test test program (actuation_module/test/can_output_test.cpp)
+# The can_output_test test program (src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp)
 # as a nano-ros image on the FVP (Zephyr). The program checks the control
 # command encoders and the UDP tunnel datagram, then sends a command through
 # nano-ros's CAN frame driver over the `zephyr,can-loopback` device and reads
@@ -24,8 +24,8 @@ knobs.executor.subscription_buffer_bytes = 16384
 
 # ARM FVP Base_RevC AEMv8-R, Zephyr, on the model's user-mode network. Its
 # Kconfig is the controller's FVP image's (controller_bringup's [image.fvp])
-# plus the CAN loopback fragment and devicetree overlay of the Zephyr test
-# programs (test/zephyr_app): the CAN output on, over a `zephyr,can-loopback`
+# plus the CAN loopback fragment and devicetree overlay in the west
+# application's conf/: the CAN output on, over a `zephyr,can-loopback`
 # controller chosen as `zephyr,canbus`. The os_config paths resolve from the
 # west application's directory (src/asi_tests/asi_can_output_test_zephyr);
 # ../../ is src/ from there.
@@ -43,8 +43,8 @@ os_config     = [
   "../../controller_bringup/zephyr/net-fvp.toml",
   "../../controller_bringup/zephyr/prj-actuation.conf",
   "../../controller_bringup/zephyr/prj-fvp.conf",
-  "../../../test/zephyr_app/can_loopback.conf",
-  "../../../test/zephyr_app/can_loopback.overlay",
+  "conf/can_loopback.conf",
+  "conf/can_loopback.overlay",
 ]
 knobs.memory.heap_bytes = 8388608
 
@@ -55,7 +55,7 @@ knobs.memory.heap_bytes = 8388608
 # which puts the frames on vcan0; there is no CAN controller in the image.
 # Its Kconfig is the controller's [image.fvp-tap] (the board network file
 # net-fvp-tap.toml, 192.168.10.2 static, and prj-fvp-tap.conf) plus the
-# tunnel fragments of the Zephyr test programs (test/zephyr_app). The model
+# tunnel fragments in the west application's conf/. The model
 # takes tap0 as the host bridge's TAP (run.nic), as the controller's tap
 # images do. Run it in a namespace that has tap0 and vcan0
 # (scripts/run-in-netns.sh --vcan --tap):
@@ -71,8 +71,8 @@ os_config     = [
   "../../controller_bringup/zephyr/prj-actuation.conf",
   "../../controller_bringup/zephyr/prj-fvp.conf",
   "../../controller_bringup/zephyr/prj-fvp-tap.conf",
-  "../../../test/zephyr_app/output_can_only.conf",
-  "../../../test/zephyr_app/can_udp_tunnel.conf",
+  "conf/output_can_only.conf",
+  "conf/can_udp_tunnel.conf",
 ]
 knobs.memory.heap_bytes = 8388608
 run.nic = { tap = "tap0" }

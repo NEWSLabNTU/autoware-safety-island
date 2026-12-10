@@ -31,7 +31,8 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
   nros-sdk.lock              SDK tool versions (`nros setup`)
   src/
     controller_pkg/          The controller component (rclcpp API) + the vendored
-                             autoware_trajectory_follower_node (the node class)
+                             autoware_trajectory_follower_node (the node class);
+                             test/ = dependency-free host tests + the vcan sender
     visionpilot_msgs/, safety_island_msgs/  Supervision message packages
     controller_bringup/      system.toml (images, sched tasks, knob rows) + launch
                              file + contract; zephyr/ = the Zephyr images'
@@ -43,12 +44,14 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
     eigen/                   The island's Eigen 3.4.0 headers (psincos patch for
                              arm-none-eabi applied); find_package(Eigen3) finds it
     asi_common/              Platform layer: include/{common,platform}, message
-                             umbrella, support sources, pthread shim;
+                             umbrella, support sources;
                              a Zephyr module for the application's Kconfig
                              symbols (zephyr/module.yml, zephyr/Kconfig)
-  test/                      Test programs; test/zephyr_app = their west
-                             application (no bringup, own confs);
-                             test/host = dependency-free host tests
+    asi_tests/               The test programs, one package each (source in
+                             src/); asi_<program>_zephyr = its Zephyr west app
+    test_bringup/            One bringup per test program (its images)
+  test/                      Integration scripts (vcan, tap tunnel, re-sync)
+                             and the rosbag replay data
 build.sh                     Top-level build driver
 scripts/                     Provisioning, demo runners, trace tools
 demo/                        Docker Compose demo (Autoware 2.0.0 + bridge)
@@ -86,10 +89,10 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
   src/test_bringup; on Zephyr the entry is
   src/asi_tests/asi_<program>_zephyr, a west application, whose
   `nano_ros_add_executable` states no DEPLOY).
-- `./build.sh --dds-publisher | --dds-subscriber | --can-output-test |
-  --dds-loopback-test` build one Zephyr test program with `west build` of
-  test/zephyr_app (the controller images' fragments plus its own); use one
-  `-d` per program.
+- `./build.sh --unit-test | --dds-publisher | --dds-subscriber |
+  --can-output-test | --dds-loopback-test` on the FVP build one test
+  program's image (`nros build <program>_bringup:fvp-aemv8r-smp[-tap|-stats]`,
+  by --network / --trace-stats); use one `-d` per program.
 - CI lanes run locally as `.github/scripts/run-freertos-posix-ci.sh`,
   `run-freertos-an536-ci.sh` and `run-zephyr-fvp-ci.sh` from the repo root
   (plus the network tests below).
@@ -105,7 +108,7 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
   both in its job containers (`ASI_NETNS_DIRECT=1`, NET_ADMIN in the job's
   options). Never `--privileged`, never host network with NET_ADMIN, never a
   tap or vcan on the host.
-- Host tests: `cmake -S actuation_module/test/host -B build/host-tests`.
+- Host tests: `cmake -S actuation_module/src/controller_pkg/test -B build/host-tests`.
 - Docs: `python3 -m pip install -r documentation/requirements.txt`, then
   `sphinx-build -b html documentation documentation/_build/html`.
 - On the fork, CI runs on non-main branches only by

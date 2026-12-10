@@ -2,7 +2,7 @@
 <package format="3">
   <name>asi_dds_loopback_test</name>
   <version>0.1.0</version>
-  <description>The DDS loopback test (a steering report published and received by the same node) as an image of its own. The program is actuation_module/test/dds_loopback_test.cpp, a hand-written main(); the images of test_bringup/dds_loopback_test (dds_loopback_test_bringup) name this package as their entry.</description>
+  <description>The DDS loopback test (a steering report published and received by the same node) as an image of its own. The program is src/asi_tests/asi_dds_loopback_test/src/dds_loopback_test.cpp, a hand-written main(); the images of test_bringup/dds_loopback_test (dds_loopback_test_bringup) name this package as their entry.</description>
   <maintainer email="d10922013@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
   <license>Apache-2.0</license>
 

@@ -8,7 +8,7 @@
   <name>can_output_test_bringup</name>
   <version>0.1.0</version>
   <description>
-    Bringup pkg for the can_output_test test program (actuation_module/test/can_output_test.cpp):
+    Bringup pkg for the can_output_test test program (src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp):
     the control command CAN encoders and frames through nano-ros's CAN frame driver over
     the FVP's CAN loopback device.
   </description>

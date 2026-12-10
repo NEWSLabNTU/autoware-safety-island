@@ -6,7 +6,7 @@
 # staleness, MPC trajectory-buffer policy). None of them links a middleware,
 # an RTOS or the controller, so they build with the host compiler alone:
 #
-#   cmake -S actuation_module/test/host -B build/host-tests
+#   cmake -S actuation_module/src/controller_pkg/test -B build/host-tests
 #   cmake --build build/host-tests && ctest --test-dir build/host-tests
 #
 # Upstream builds the same sources under the DDS freertos-posix lane's
@@ -19,7 +19,7 @@ project(asi_host_tests LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-get_filename_component(ACTUATION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+get_filename_component(ACTUATION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 set(FOLLOWER_INC ${ACTUATION_DIR}/src/controller_pkg/autoware_trajectory_follower_node/include)
 set(MPC_INC ${ACTUATION_DIR}/src/autoware/autoware_mpc_lateral_controller/include)
 
@@ -33,10 +33,10 @@ function(asi_host_test name main inc)
 endfunction()
 
 asi_host_test(trajectory_buffer_policy_test
-  ${ACTUATION_DIR}/test/test_trajectory_buffer_policy.cpp ${MPC_INC})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_trajectory_buffer_policy.cpp ${MPC_INC})
 asi_host_test(candidate_selection_test
-  ${ACTUATION_DIR}/test/test_candidate_selection.cpp ${FOLLOWER_INC})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_candidate_selection.cpp ${FOLLOWER_INC})
 asi_host_test(supervision_latch_test
-  ${ACTUATION_DIR}/test/test_supervision_latch.cpp ${FOLLOWER_INC})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_supervision_latch.cpp ${FOLLOWER_INC})
 asi_host_test(vp_reference_test
-  ${ACTUATION_DIR}/test/test_vp_reference.cpp ${FOLLOWER_INC})
+  ${CMAKE_CURRENT_SOURCE_DIR}/test_vp_reference.cpp ${FOLLOWER_INC})

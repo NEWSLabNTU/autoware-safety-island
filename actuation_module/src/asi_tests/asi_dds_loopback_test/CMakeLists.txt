@@ -1,7 +1,7 @@
 # Copyright (c) 2026, NEWSLab NTU.
 # SPDX-License-Identifier: Apache-2.0
 #
-# asi_dds_loopback_test: the test program actuation_module/test/dds_loopback_test.cpp as a nano-ros
+# asi_dds_loopback_test: the test program src/dds_loopback_test.cpp as a nano-ros
 # image. It is the entry of the images of test_bringup/dds_loopback_test (`entry =
 # "asi_dds_loopback_test"`), so `nros build` builds this package instead of generating
 # one, and `nros run dds_loopback_test_bringup:<board> --expect ...` runs it. On a board
@@ -25,6 +25,6 @@ endif()
 # ROS2_MAIN: the program keeps its own main(); on a board nano-ros renames it
 # and calls it from the board's entry, with hosted C++. The interface packages
 # package.xml names are generated and linked by the verb.
-nano_ros_add_executable(asi_dds_loopback_test "${_ACT_ROOT}/test/dds_loopback_test.cpp" ROS2_MAIN)
+nano_ros_add_executable(asi_dds_loopback_test "${CMAKE_CURRENT_SOURCE_DIR}/src/dds_loopback_test.cpp" ROS2_MAIN)
 target_link_libraries(asi_dds_loopback_test PRIVATE asi_common)
 target_compile_features(asi_dds_loopback_test PRIVATE cxx_std_17)

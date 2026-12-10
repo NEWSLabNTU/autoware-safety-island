@@ -52,14 +52,15 @@ MPC/PID/CAN application logic in C++ and prefer adapter layers around
 
 ## Testing Guidelines
 
-Standalone Zephyr test programs live in `actuation_module/test/`; their west
-application is `actuation_module/test/zephyr_app`. Build one at a time:
-`./build.sh --unit-test`, `./build.sh --dds-publisher`,
-`./build.sh --dds-subscriber`, `./build.sh --can-output-test` or
-`./build.sh --dds-loopback-test`; the resulting ELF is
-`build/zephyr-fvp/zephyr/zephyr.elf` (or under `-d <dir>`). Use a separate
-`-d` per program, or clean between test-mode switches with `./build.sh -c`. Add focused tests near the subsystem changed, for example
-DDS/node checks in `unit_test.cpp` or CAN checks in `can_output_test.cpp`.
+Test programs are packages under `actuation_module/src/asi_tests/` (source
+in each package's `src/`), each with a bringup of its own in
+`actuation_module/src/test_bringup/`. On the FVP build one at a time:
+`./build.sh --unit-test`, `--dds-publisher`, `--dds-subscriber`,
+`--can-output-test` or `--dds-loopback-test` (`nros build
+<program>_bringup:<image>`); elsewhere `nros run <program>_bringup:<board>`.
+Use a separate `-d` per program. Host unit tests are
+`actuation_module/src/controller_pkg/test/`. Add focused tests near the subsystem changed, for example
+DDS/node checks in `asi_unit_test` or CAN checks in `asi_can_output_test_zephyr`.
 For nano-ros work, keep CAN tests middleware-independent and add backend smoke
 tests before replacing the legacy Cyclone path.
 

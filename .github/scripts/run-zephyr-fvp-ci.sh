@@ -251,6 +251,15 @@ echo "Phase 5 - Zephyr FVP TAP network build smoke"
 "${ROOT_DIR}/build.sh" --platform zephyr-fvp --network tap -d "${ROOT_DIR}/build/zephyr-fvp-tap"
 test -f "${ROOT_DIR}/build/zephyr-fvp-tap/zephyr/zephyr.elf"
 
+# The DDS publisher and subscriber programs pair with a host peer, so the lane
+# only builds them, through build.sh's test flags (their images,
+# src/test_bringup/dds_{pub,sub}_test).
+echo "Phase 5b - Zephyr FVP DDS publisher and subscriber build smoke"
+"${ROOT_DIR}/build.sh" --platform zephyr-fvp --dds-publisher -d "${ROOT_DIR}/build/zephyr-fvp-dds-pub"
+test -f "${ROOT_DIR}/build/zephyr-fvp-dds-pub/zephyr/zephyr.elf"
+"${ROOT_DIR}/build.sh" --platform zephyr-fvp --dds-subscriber -d "${ROOT_DIR}/build/zephyr-fvp-dds-sub"
+test -f "${ROOT_DIR}/build/zephyr-fvp-dds-sub/zephyr/zephyr.elf"
+
 echo "Phase 6 - Zephyr FVP scheduling statistics (rt-eval Layer 1)"
 # Kept separate from phase 3 rather than folded into it: if the statistics
 # layer regresses, that should not be indistinguishable from a DDS-path

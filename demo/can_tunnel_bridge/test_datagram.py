@@ -28,7 +28,7 @@ def sample(sequence: int = 42) -> TunnelBatch:
 
 
 # Fixed cross-language wire vector. Keep in sync with kGoldenDatagram in
-# actuation_module/test/can_output_test.cpp.
+# actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp.
 GOLDEN = bytes([
     0x43, 0x54, 0x01, 0x01, 0x2A, 0x00, 0x00, 0x00,
     0x00, 0x01, 0x00, 0x00, 0x08, 0x48, 0xE8, 0x01,

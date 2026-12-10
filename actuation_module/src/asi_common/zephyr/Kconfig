@@ -8,7 +8,7 @@
 # real-time evaluation reporters). asi_common is a Zephyr module
 # (zephyr/module.yml), so the symbols reach every application whose image
 # depends on it: the west application `nros build` generates for a
-# controller image, and the test application under test/zephyr_app.
+# controller image, and the Zephyr test programs under src/asi_tests.
 # An image's os_config fragments assign them.
 
 config CONTROL_CMD_CAN_OUTPUT

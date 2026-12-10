@@ -1,7 +1,7 @@
 # Copyright (c) 2026, NEWSLab NTU.
 # SPDX-License-Identifier: Apache-2.0
 #
-# asi_unit_test_zephyr: the test program actuation_module/test/unit_test.cpp
+# asi_unit_test_zephyr: the test program asi_unit_test/src/unit_test.cpp
 # as a Zephyr image. It is the entry of unit_test_bringup's Zephyr image
 # (`[image.fvp-aemv8r-smp] entry = "asi_unit_test_zephyr"`): on Zephyr an
 # owned entry is the west application itself, so this package finds Zephyr
@@ -45,5 +45,5 @@ endif()
 # CMakeLists.txt, so the executable deploys where a generated entry does
 # (DEPLOY zephyr) with none stated; the census's host build of this package
 # takes the host deploy.
-nano_ros_add_executable(asi_unit_test_zephyr "${_ACT_ROOT}/test/unit_test.cpp" ROS2_MAIN)
+nano_ros_add_executable(asi_unit_test_zephyr "${_ACT_ROOT}/src/asi_tests/asi_unit_test/src/unit_test.cpp" ROS2_MAIN)
 target_link_libraries(asi_unit_test_zephyr PRIVATE asi_common)

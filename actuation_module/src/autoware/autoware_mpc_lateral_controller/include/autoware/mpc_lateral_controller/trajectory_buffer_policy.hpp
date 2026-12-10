@@ -13,7 +13,7 @@ namespace autoware::motion::control::mpc_lateral_controller
 /// (m_trajectory_buffer in mpc_lateral_controller.cpp, consumed only by
 /// isTrajectoryShapeChanged()). Split out of the .cpp so the exact
 /// decisions that bound the buffer's growth are host-testable
-/// (test/test_trajectory_buffer_policy.cpp) without constructing the
+/// (controller_pkg/test/test_trajectory_buffer_policy.cpp) without constructing the
 /// controller — the same OS-free-core pattern as rpmsg_netif_core.{c,h}.
 /// Both growth defects in this buffer's history were decision bugs of
 /// exactly this shape, found on the board as heap exhaustion

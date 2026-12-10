@@ -1,4 +1,4 @@
-# The unit_test test program (actuation_module/test/unit_test.cpp) as a nano-ros
+# The unit_test test program (src/asi_tests/asi_unit_test/src/unit_test.cpp) as a nano-ros
 # image, one per board that runs it. The image's entry is the program's own
 # package, src/asi_tests/asi_unit_test, whose hand-written main() is the
 # program, so `nros build` builds that package rather than generating an

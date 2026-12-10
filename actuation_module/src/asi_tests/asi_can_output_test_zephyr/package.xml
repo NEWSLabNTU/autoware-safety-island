@@ -2,7 +2,7 @@
 <package format="3">
   <name>asi_can_output_test_zephyr</name>
   <version>0.1.0</version>
-  <description>The CAN output test (the control command encoders, the UDP tunnel datagram, and the frames sent through nano-ros's CAN frame driver over the CAN loopback device) on Zephyr: the west application of the Zephyr image of can_output_test_bringup (test_bringup/can_output_test). The program is actuation_module/test/can_output_test.cpp, a hand-written main().</description>
+  <description>The CAN output test (the control command encoders, the UDP tunnel datagram, and the frames sent through nano-ros's CAN frame driver over the CAN loopback device) on Zephyr: the west application of the Zephyr image of can_output_test_bringup (test_bringup/can_output_test). The program is src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp, a hand-written main().</description>
   <maintainer email="d10922013@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
   <license>Apache-2.0</license>
 

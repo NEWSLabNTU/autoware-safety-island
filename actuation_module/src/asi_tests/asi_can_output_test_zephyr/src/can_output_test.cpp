@@ -10,7 +10,7 @@
 #include "common/can/control_command_output_mode.hpp"
 #include "common/logger/logger.hpp"
 
-// The Zephyr test program (test/zephyr_app) is the one build of this test. The
+// The Zephyr image (can_output_test_bringup) is the one build of this test. The
 // CAN output goes through nano-ros's platform CAN frame driver: on the CAN
 // loopback build its Zephyr backend over the chosen controller, on the UDP
 // tunnel build the island's tunnel driver (asi_common

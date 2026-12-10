@@ -2,7 +2,7 @@
 <package format="3">
   <name>asi_unit_test</name>
   <version>0.1.0</version>
-  <description>The node unit test (parameters, timers, DDS publish/subscribe, clock conversions) as an image of its own. The program is actuation_module/test/unit_test.cpp, a hand-written main(); the images of test_bringup/unit_test (unit_test_bringup) name this package as their entry.</description>
+  <description>The node unit test (parameters, timers, DDS publish/subscribe, clock conversions) as an image of its own. The program is src/asi_tests/asi_unit_test/src/unit_test.cpp, a hand-written main(); the images of test_bringup/unit_test (unit_test_bringup) name this package as their entry.</description>
   <maintainer email="d10922013@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
   <license>Apache-2.0</license>
 

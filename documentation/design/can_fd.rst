@@ -72,10 +72,10 @@ Non-goals
 Validation
 *************
 
-- ``actuation_module/test/can_output_test.cpp`` checks the FD encoder frame id,
+- ``actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp`` checks the FD encoder frame id,
   byte length 24, BRS off, and every payload offset against the classic
   scaling.
-- ``actuation_module/test/can_vcan_sender.cpp`` sends one classic batch and one
+- ``actuation_module/src/controller_pkg/test/can_vcan_sender.cpp`` sends one classic batch and one
   FD frame on ``vcan0``; ``demo/can_carla_bridge/test_vcan_roundtrip.py``
   decodes both and checks the sequence and watchdog rules. The script then
   lowers the vcan MTU to 16 and checks CAN-FD init fails closed.

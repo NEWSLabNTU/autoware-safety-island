@@ -139,7 +139,7 @@ CAN transceiver and bus.
 ``freertos-posix`` uses Linux SocketCAN on the image's device
 (``[image.<id>.can] device``). To use another interface, change that row.
 The Zephyr test program ``--can-output-test``
-(``actuation_module/test/can_output_test.cpp``) validates the encoder and
+(``actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp``) validates the encoder and
 the output modes over the FVP's CAN loopback controller, or over the UDP
 tunnel on the tap network.
 

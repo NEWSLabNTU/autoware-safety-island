@@ -28,7 +28,7 @@ def check_integrity() -> None:
     assert crc8_j1850(b"123456789") == 0x4B
 
     # Same bytes and CRCs as test_encoder_payloads() and
-    # test_supervision_status_encoding() in actuation_module/test/can_output_test.cpp.
+    # test_supervision_status_encoding() in actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp.
     assert pack_cycle(42, mode=2)[2][1] == bytes.fromhex("021b2a00393000a9")
     assert pack_cycle(7, mode=1, decision=DECISION_SI_STOP, fault_id=3)[2][1] == bytes.fromhex(
         "111b0700393003b9"
