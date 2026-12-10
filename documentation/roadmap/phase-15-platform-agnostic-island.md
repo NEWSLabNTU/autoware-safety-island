@@ -2325,9 +2325,13 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
 ## AWF main 7af6298 merged (2026-12-06)
 
 nano-ros-next merges upstream AWF main at 7af6298 (6 commits past ec3f08a:
-#77, #85, #96, #99, the v0.4.0 changelog and a demo TODO note). Merge, not
-rebase (user decision 2026-12-06): no force-push, and the CI run links stay
-valid. What each part became on the nano-ros side:
+#77, #85, #96, #99, the v0.4.0 changelog and a demo TODO note). Merged on
+2026-12-06; on 2026-12-10 (user decision) nano-ros-next and nano-ros were
+rewritten as linear history on 7af6298, the merge becoming one
+`chore(awf): carry AWF main 7af6298` commit with the same tree, and the old
+heads kept as tags `archive/nano-ros-next-2026-12-10` and
+`archive/nano-ros-2026-12-10` (commit ids quoted above this date resolve
+through them). What each part became on the nano-ros side:
 
 - #77, visible subscription failures: kept ours. nano-ros's
   `create_subscription` already stops the boot when a reader cannot be
@@ -2370,6 +2374,47 @@ valid. What each part became on the nano-ros side:
   for the CYCLONEDDS_URI switch is dropped; it is recorded above.
 - `build.sh`: ours. Upstream's `export_cyclonedds_host_env` fixes the legacy
   CycloneDDS host build, which this branch no longer has.
+
+## Migration review (2026-12-10)
+
+Three goals, checked on nano-ros-next 4d07827:
+
+1. The island keeps only its own logic; RMW and ROS boilerplate live in
+   nano-ros. Done for the RMW, the node, the executor, the entries, the
+   parameter store and the codegen. This pass dropped the last ROS
+   wrappers: `common/node/node.hpp` (`AsiNode`, `Publisher<M>`; the vendored
+   controllers take `rclcpp::Node &` and `rclcpp::Publisher<M>::SharedPtr`
+   as upstream Autoware does), the unused `common/node/timer.hpp`, and the
+   FreeRTOS pthread shim (its one user, the CAN output's mutex, guarded
+   nothing: the controller opens the device before the executor spins and
+   sends from its control timer alone). `common/logger/logger.hpp` stays as
+   the adapter for the vendored code's `log_*` calls, which upstream AWF's
+   copy uses too (CLAUDE.md: adapters over edits to vendored Autoware).
+   Still in the island and filed against nano-ros phase-478:
+   - I53, #6198: the CAN UDP tunnel (`can_udp_tunnel.hpp`, the Zephyr
+     driver, three Kconfig symbols) as a frame-driver transport.
+   - I54, #6199: the RAM trace ring and the thread-stats report as image
+     knobs.
+   - I56, #6201: a C++ surface over the CAN frame driver
+     (`can_platform.hpp`).
+   The FreeRTOS SNTP task (`board_wall_clock.cpp`) stays by ruling: nano-ros
+   ships no lwIP SNTP and `source = "board"` is the supported path.
+2. A ROS/colcon workspace that nano-ros knows, sources under `src/`. The
+   workspace root is `actuation_module/`. This pass moved every test source
+   into its package: `src/asi_tests/<pkg>/src/`, the host tests and the vcan
+   sender to `src/controller_pkg/test/`. The DDS publisher and subscriber
+   became packages and images of their own (`asi_dds_{pub,sub}_test_zephyr`,
+   `test_bringup/dds_{pub,sub}_test`), and the hand-run west application
+   `test/zephyr_app` is gone: `build.sh`'s test flags build the test images
+   with `nros build`. `actuation_module/test/` keeps only integration
+   scripts and the rosbag data. The Zephyr twins stay until I55, #6200: a
+   package whose CMakeLists finds Zephyr is a west application for every
+   image, so one package cannot serve a Zephyr and a host image.
+3. nano-ros's declarative design: `system.toml`, `system.launch.xml` and
+   `system.contract.yaml` drive the controller images. The test images'
+   entries are hand-written programs sized by their census; a contract
+   needs launch-file nodes, so giving them one means making each test a
+   component.
 
 ## Findings to decide
 
@@ -2435,20 +2480,21 @@ valid. What each part became on the nano-ros side:
   `candidate_identity.hpp`, `vp_reference.hpp`, `startup_config.hpp`, and
   their host tests. (`input_staleness_gate.hpp` was removed upstream in AWF
   578252a, merged 2026-12-06.)
-- The CAN encoder, output mode and frame layout, `can_udp_tunnel.hpp`'s
-  datagram format, `demo/can_tunnel_bridge`, `demo/can_carla_bridge`.
+- The CAN encoder, output mode and frame layout, `demo/can_carla_bridge`;
+  the UDP tunnel (`can_udp_tunnel.hpp`, `demo/can_tunnel_bridge`) until
+  nano-ros I53.
 - `visionpilot_msgs`, `safety_island_msgs`, `nros-codegen.toml` bounds.
 - The bringup: `[[component]]`, `[tasks.control]` and its raw per-RTOS
   priorities, image ids, `[[model]]`, the launch file and the contract.
 - The asi_common Zephyr module for the app's own Kconfig symbols
   (`ENABLE_*`, `ASI_TRACE_RING*`, `ASI_THREAD_STATS*`, CAN transport).
-- RT-evaluation tooling (trace ring backend, thread stats, CTF and trace
-  parsers, an536 gdb probes). The markers go through nano-ros's portable
+- RT-evaluation tooling (trace ring backend and thread stats until
+  nano-ros I54, CTF and trace parsers, an536 gdb probes). The markers go through nano-ros's portable
   `rclcpp::trace_marker` (4009); FreeRTOS has no default sink.
 - Deployment: `demo/`, `integration/carla/`, the domain split with
   domain_bridge, `check-bridge-contract.py`, `scripts/sntp-server.py`
   while SNTP is the epoch source.
-- Host unit tests in `test/host`.
+- Host unit tests in `src/controller_pkg/test`.
 
 ## Links
 
