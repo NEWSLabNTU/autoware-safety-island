@@ -1,0 +1,55 @@
+<!--
+SPDX-FileCopyrightText: Copyright 2026 NEWSLab NTU
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# asi-s32z270-rtd
+
+The island's nano-ros board package for FreeRTOS on the NXP S32Z270 RTU0
+Cortex-R52 (X-S32Z27X-DC kit), built against NXP's FreeRTOS_S32ZE kernel and
+`GCC/ARM_CR52_GIC` port, NXP's lwIP 2.2.1 and the S32Z real-time drivers.
+`[image.s32z2]` in `controller_bringup/system.toml` runs on it;
+`./build.sh --platform freertos-s32z2` builds it.
+
+nano-ros finds the board through `NROS_EXTRA_BOARD_PATH`, which `build.sh`
+points at `actuation_module/board_packages`.
+
+## The NXP software
+
+The board builds against four NXP inputs, named by variables (CMake or
+environment):
+
+| variable | what |
+|---|---|
+| `S32_RTD_PATH` | S32ZE RTD 2.0.1, the `PlatformSDK_S32ZE` directory |
+| `FREERTOS_PATH` | SW32ZE FreeRTOS 4.0.0, the `FreeRTOS` directory |
+| `LWIP_PATH` | SW32ZE TCP/IP 3.0.0, the `stacks/tcpip` directory |
+| `S32CT_GENERATED_DIR` | S32 Config Tools output of NXP's `lwip_S32Z27X_FreeRTOS_R52` example |
+
+They are NXP-licensed: never commit them, put them in CI or a release, or
+paste their lines into a public patch. This package carries only our own
+code and our diffs to two NXP files (`vendor_patched/`). How to get the
+software: `documentation/roadmap/phase-16-s32z2-board-package.md`, "Getting
+the NXP software".
+
+## Layout
+
+| path | what |
+|---|---|
+| `nros-board.toml`, `package.xml` | the descriptor and the board announcement |
+| `cmake/nano-ros-board-asi-s32z270-rtd.cmake` | the build: kernel, lwIP, BSP, link |
+| `config/` | `FreeRTOSConfig.h`, `lwipopts.h`, `arch/cc.h` on nano-ros's family defaults |
+| `c/board_entry.c` | `main()` and the app task (nano-ros's C entry, over the UART) |
+| `c/board_s32z2.c` | clocks, pins, the LINFLEXD9 console, newlib, FreeRTOS hooks, the heap |
+| `c/s32z2_netif.c`, `c/ethif_shim.c` | the NETC netif for nano-ros's network glue |
+| `c/cp15_arm.S` | ARM-mode CP15/GIC helpers (NXP's are Thumb and do not interwork), IRQ and undef vectors to the port |
+| `c/operator_new.cpp` | C++ allocation on the heap_4 pool |
+| `ld/` | INSERT fragments for NXP's `linker_ram_r52.ld` |
+| `vendor_patched/` | `port.c.patch` (CPSR on solicited resume), `eth_port.c.patch` (poll mode) |
+| `docs/legacy-lane-bringup.md` | the legacy lane's bench notes: wiring, jumpers, debugger |
+
+## Options
+
+- `ASI_S32Z2_C_OPT` (default `-O0`): the C optimisation of the kernel, lwIP
+  and the BSP. The legacy lane's C port worked on hardware at -O0 only; raise
+  it together with a hardware run.

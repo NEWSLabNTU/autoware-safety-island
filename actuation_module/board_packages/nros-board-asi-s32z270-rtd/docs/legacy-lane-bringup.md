@@ -1,3 +1,17 @@
+<!--
+SPDX-FileCopyrightText: Copyright 2026 Arm Limited and contributors
+SPDX-License-Identifier: Apache-2.0
+-->
+
+> **Historical.** These are the bench notes of the legacy FreeRTOS S32Z2 lane
+> (upstream `main`'s `actuation_module/freertos_s32z2`, then
+> `src/s32z2_board_glue`), kept for the hardware facts: the kit's wiring and
+> jumpers, the console and debug-probe USB devices, and how that lane loaded
+> its image with `west debug` / `s32dbg`. Its build steps, the private
+> `s32ct_config` submodule and `scripts/provision-nxp-freertos.sh` are gone:
+> this board package builds the image now
+> (`documentation/roadmap/phase-16-s32z2-board-package.md`).
+
 # FreeRTOS on NXP S32Z2 — Build and Verification
 
 This directory contains the FreeRTOS build for the ARM Automotive Kit
