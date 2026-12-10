@@ -1,53 +1,70 @@
-# Board descriptor for `asi-s32z270-rtd`.
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
 #
-# A board is a PACKAGE: this file says what the board
-# lowers to, and the `package.xml` beside it announces that the board
-# exists. Both are required — a descriptor with no announcement is
-# refused, because it would resolve here and be invisible to every
-# consumer that reaches providers through `provider_scan`.
+# Board descriptor for `asi-s32z270-rtd`: FreeRTOS on the NXP S32Z270 RTU0
+# Cortex-R52 (X-S32Z27X-DC kit), built against NXP's FreeRTOS_S32ZE kernel,
+# lwIP and RTD drivers. The island owns this board; nano-ros reaches it
+# through NROS_EXTRA_BOARD_PATH (build.sh sets it).
+#
+# A C/C++ (CMake road) board only: the CMake module
+# cmake/nano-ros-board-asi-s32z270-rtd.cmake is the whole build, so there is
+# no board crate. The NXP software is named by four variables the module
+# reads (S32_RTD_PATH, FREERTOS_PATH, LWIP_PATH, S32CT_GENERATED_DIR); it is
+# NXP-licensed, never committed and never fetched. How to get it:
+# documentation/roadmap/phase-16-s32z2-board-package.md.
 
 [[board]]
 names = ["asi-s32z270-rtd"]
+cmake_module = "asi-s32z270-rtd"
 platform = "freertos"
 toolchain = "stable"
-# `platform_feature` is derived from the platform's family, so it
-# is not written here.
-# `hosted-main` when the host OS owns `main`, `zephyr-staticlib` on
-# Zephyr, `board-run` when the board crate's `run()` is the entry.
-# NOT derivable from `platform`: freertos carries both hosted and bare
-# boards.
+# NXP's startup code calls main(), which c/board_entry.c defines.
 entry_kind = "board-run"
-# An EMPTY list is a statement, not an omission: a deploy naming a
-# netstack this board does not support is refused.
-supported_netstacks = []
+supported_netstacks = ["lwip"]
+# The Rust triple, and the Cortex-R52 flags for the C that nano-ros's Rust
+# crates compile through cc-rs (an in-tree board gets them from its nano-ros
+# SDK-index row, `arch = "cortex-r52"`; an out-of-tree board states them). The
+# flags are nano-ros's [arch.cortex-r52] and its toolchain file's.
+cargo_config = '''
+[build]
+target = "armv8r-none-eabihf"
 
-# The board's marker type, which `nros::main!` names and `nros build`
-# hands it. Required for a board with a Rust entry: no in-tree table
-# knows this board. A Linux host board reuses the in-tree one,
-# `::nros_board_linux::LinuxBoard`.
-# [board.entry]
-# type = "::my_board::MyBoard"
+[env]
+CFLAGS_armv8r_none_eabihf = "-mcpu=cortex-r52 -mfpu=neon-fp-armv8 -mfloat-abi=hard"
+'''
 
-# How this board runs, when it has an emulator or a
-# twin: `emulator = "qemu:<machine>" | "fvp:<model>" |
-# "renode:<platform>"`. The support registry reads
-# it from here. A QEMU board adds the line's facts, which `nros build`
-# prints and the generated cargo settings use as `runner`:
-#
-# [board.run]
-# emulator = "qemu:<machine>"
-#
-# [board.run.qemu]
-# system = "arm"            # qemu-system-<system>
-# cpu = "cortex-m3"
-# icount = "shift=auto"
-# semihosting = true
-# nic_model = "lan9118"
-#
-# [board.console]
-# kind = "semihosting"      # stdio | serial | rtt | semihosting
+[board.entry]
+
+# The image is linked for RAM (NXP's linker_ram_r52.ld) and loaded by a
+# debugger: there is no flash budget. `ram` is int_sram, the 7 MiB code/data
+# SRAM that holds the code, the constructors and the heap_4 heap; .data/.bss
+# go to the 512 KiB int_sram_dram, which the linker checks itself.
+[board.memory]
+ram = 7340032
+
+# The console is LINFLEXD9 on the kit's FT232 (115200 8N1, /dev/ttyUSB0 on
+# the bench host).
+[board.console]
+kind = "serial"
 
 [board.capabilities]
 heap = true
 atomics = true
 threads = true
+
+# Relative to the nano-ros tree: nano-ros's Cortex-R52 toolchain file.
+[board.cmake]
+toolchain_file = "cmake/toolchain/arm-freertos-armcr52.cmake"
+
+# The board owns the network device (NETC ETH0 through NXP's eth_port.c).
+[board.net]
+# The interface an image addresses as `[eth0]` in the board network file its
+# `os_config` names (controller_bringup/freertos/net-s32z2.toml).
+interfaces = { eth0 = "ethernet" }
+stack = "board"
+links = ["tcp", "udp"]
+
+# Index packages this board needs. The kernel and lwIP are NOT index packages
+# here: they are NXP's, named by FREERTOS_PATH and LWIP_PATH.
+[board.provisioning]
+tools = ["arm-none-eabi-gcc"]

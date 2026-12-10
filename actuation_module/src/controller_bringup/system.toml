@@ -233,8 +233,8 @@ knobs.log.max_level = "info"
 #     network is up and the log writer is registered (nano-ros issue 2865, PR
 #     4639); a wall-clock read before it (Cyclone's static constructor) reads
 #     0 and spends no window. The AN536 CI lane serves the responder on its
-#     user network's gateway; the s32z2 image is link-only, and its server is
-#     the deployment's to state (ASI_SNTP_SERVER_IP).
+#     user network's gateway; the s32z2 image's server is the deployment's
+#     to state (ASI_SNTP_SERVER_IP).
 #   - board_resync_interval_ms = 2000 (nano-ros issue 2866): after `board`
 #     latched, nano-ros asks the hook again every 2 s (guest time) and
 #     installs each answer, and the island's SNTP task re-queries every
@@ -464,18 +464,36 @@ args  = { wheel_base = "3.005", max_pitch_rad = "0.2", min_pitch_rad = "-0.2" }
 [image.linux-carla.can]
 device = "vcan0"
 
-# Phase 4 W5.b -- NXP S32Z270 RTU (Cortex-R52) on FreeRTOS via the nano-ros
-# phase-372 board bundle. Cross target: link-complete with the in-tree
-# GCC/ARM_CRx_No_GIC port; hardware runs the NXP-provisioned GCC/ARM_CR52_GIC
-# port + the RTD NETC glue (src/s32z2_board_glue, env-gated on the NXP SDK).
+# Phase 16 -- NXP S32Z270 RTU0 (Cortex-R52) on FreeRTOS, the HARDWARE image:
+# the island's own board package asi-s32z270-rtd
+# (actuation_module/board_packages, reached through NROS_EXTRA_BOARD_PATH),
+# built against NXP's FreeRTOS_S32ZE kernel and GCC/ARM_CR52_GIC port, NXP's
+# lwIP and the RTD NETC drivers. The NXP software is never committed: the
+# board's CMake module refuses to configure without S32_RTD_PATH,
+# FREERTOS_PATH, LWIP_PATH and S32CT_GENERATED_DIR
+# (documentation/roadmap/phase-16-s32z2-board-package.md).
 [image.s32z2]
-board   = "s32z270-freertos"
-profile = "RelWithDebInfo"
+board     = "asi-s32z270-rtd"
+os_config = ["freertos/net-s32z2.toml"]
+profile   = "RelWithDebInfo"
 # 64 KiB. A real Autoware trajectory serialises to ~13 KiB, and an undersized
 # subscription buffer drops the sample silently after Cyclone ACKed it
 # (nano-ros issue 0749).
 knobs.executor.subscription_buffer_bytes = 65536
 # The wall clock: see the clock notes above [image.fvp].
+knobs.clock.source = "board"
+knobs.clock.fallback_settle_ms = 6000
+knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000
+
+# The same controller on nano-ros's s32z270-freertos board: no NXP software
+# (the in-tree GCC/ARM_CRx_No_GIC port, weak fail-loud netif and tick stubs),
+# so it LINKS everywhere -- CI builds it -- and does not boot. It keeps the
+# ARMv8-R link of the controller checked on machines without the NXP trees.
+[image.s32z2-linkonly]
+board   = "s32z270-freertos"
+profile = "RelWithDebInfo"
+knobs.executor.subscription_buffer_bytes = 65536
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
