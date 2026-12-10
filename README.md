@@ -23,8 +23,11 @@ FreeRTOS runtime targets for local validation and for S32Z hardware. No changes 
 `zephyr-fvp` and `freertos-posix` are the local development and validation
 targets. `zephyr-fvp` also covers AVH workflows. `zephyr-s32z` is the existing
 S32Z Zephyr hardware target.
-`freertos-s32z2` is the hardware-specific FreeRTOS S32Z2 target and requires
-NXP-licensed SDK inputs.
+`freertos-s32z2` is the hardware-specific FreeRTOS S32Z2 target, built on the
+island's own board package against NXP-licensed software that is never
+committed (see
+[phase 16](documentation/roadmap/phase-16-s32z2-board-package.md));
+`freertos-s32z2-linkonly` links the same controller without it.
 
 ### Hardware Requirements
 
