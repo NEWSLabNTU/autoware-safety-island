@@ -179,9 +179,6 @@ add_compile_definitions(
     ENABLE_FPU=1 MPU_ENABLE=1 I_CACHE_ENABLE=1 D_CACHE_ENABLE=1
     ETH_43_NETC_RX_IRQ_ENABLED=STD_OFF)
 
-# The island's pthread shim creates its tasks with the port's xTaskCreate*Fpu.
-set(ASI_S32Z2_NXP_PORT ON CACHE INTERNAL "asi-s32z270-rtd runs NXP's GCC/ARM_CR52_GIC port")
-
 set(_asi_rtd_includes
     "${_asi_rtd_BaseNXP}/header"
     "${_asi_rtd_BaseNXP}/include"
