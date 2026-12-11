@@ -245,3 +245,12 @@ What to look for on the console, in order:
 Things to suspect first, all untested on silicon: the tick rate (a 1 s
 `vTaskDelay` that takes 20 s means `configCPU_CLOCK_HZ`), the interrupt
 priorities, the int_sram `.bss` move, and the network file's addresses.
+
+Also suspect the tasks that lwIP creates. nano-ros creates its own tasks with
+`xTaskCreateFpu` (`nrosconfigTASK_CREATE_FPU`), as the NXP ARM_CR52_GIC port's
+lazy FPU switch requires. lwIP's contrib `sys_thread_new` calls plain
+`xTaskCreate`, so `ethif_poll_thread` (eth_port.c) and the island's `asi_sntp`
+task (board_wall_clock.cpp) run with no FPU context. If either uses VFP/NEON,
+including compiler-emitted code, expect an undefined-instruction fault or FP
+state corrupted across switches once SNTP or the RX path runs. If that
+happens, map lwIP's task creation to `xTaskCreateFpu` in the board.
