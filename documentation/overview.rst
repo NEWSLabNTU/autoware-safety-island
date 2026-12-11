@@ -132,9 +132,10 @@ and compiled as part of the safety island application.
 ROS RCL abstraction mapping
 *********************************
 
-Autoware code is written against ROS 2's ``rcl`` layer. In this project the
-equivalents are built directly on runtime primitives, so no ROS 2 runtime is
-needed on the safety island runtime target.
+Autoware code is written against ROS 2's ``rclcpp``. On the safety island
+nano-ros provides that API (``nros-cpp``, an ``rclcpp``-shaped C++ layer over
+its RMW), so no ROS 2 runtime is needed on the runtime target and the island
+keeps no node, timer or DDS wrappers of its own.
 
 .. list-table::
    :widths: 50 50
@@ -145,9 +146,11 @@ needed on the safety island runtime target.
    * - Logging
      - Custom logger (``include/common/logger/logger.hpp``)
    * - Node
-     - POSIX-style thread wrapper with platform-provided stacks
-       (``include/common/node/node.hpp`` and ``include/platform/``)
+     - nano-ros ``rclcpp::Node``, registered as a component
+       (``NROS_COMPONENT``); the executor and its threads come from the
+       image's launch file and ``system.toml``
    * - Timers
-     - Runtime timer wrapper (``include/common/node/timer.hpp``)
+     - nano-ros ``rclcpp`` wall timers
    * - Publisher / Subscriber
-     - CycloneDDS (``include/common/dds/``)
+     - nano-ros ``rclcpp`` publishers and subscriptions over its CycloneDDS
+       RMW
