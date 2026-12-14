@@ -284,6 +284,7 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.trace.callbacks = true
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # CTF into an overwrite-oldest RAM ring (build.sh --trace-ring). The ring
@@ -302,6 +303,7 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.trace.callbacks = true
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # The four tap images are one host built four ways, never booted together:
@@ -372,6 +374,7 @@ knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
 knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.trace.callbacks = true
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
@@ -397,6 +400,7 @@ knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
 knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.trace.callbacks = true
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
