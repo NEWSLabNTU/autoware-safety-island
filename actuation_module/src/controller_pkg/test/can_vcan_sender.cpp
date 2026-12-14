@@ -61,8 +61,11 @@ int main(int argc, char ** argv)
   log_info("=== Starting SocketCAN vcan sender ===");
 
   // No image named a device for this program, so open(NULL) has none.
-  ASSERT_MSG(!common::can::platform::can_init(), "no image device fails init");
-  ASSERT_MSG(!common::can::platform::can_init(false, "does_not_exist"), "missing device fails init");
+  {
+    rclcpp::can::Bus bus;
+    ASSERT_MSG(!bus.open().ok(), "no image device fails open");
+    ASSERT_MSG(!bus.open("does_not_exist").ok(), "missing device fails open");
+  }
 
   common::can::ControlCommandCanOutput output;
   ASSERT_MSG(output.init(false, kIface), "SocketCAN TX initializes on vcan0");
@@ -73,9 +76,14 @@ int main(int argc, char ** argv)
   const auto fd_encoded = common::can::encode_control_command_fd(
     make_sample_control_msg(), common::can::ControlCommandOutputMode::CAN_ONLY, 0U);
   ASSERT_MSG(fd_encoded.ok, "FD sample encodes");
-  ASSERT_MSG(
-    !common::can::platform::can_send_fd(fd_encoded.frame),
-    "classic SocketCAN refuses a CAN-FD send");
+  {
+    rclcpp::can::Bus bus;
+    ASSERT_MSG(bus.open(kIface).ok(), "classic SocketCAN opens vcan0");
+    const rclcpp::can::Status status =
+      bus.send(common::can::to_bus_frame(fd_encoded.frame), common::can::kCanSendTimeoutUs);
+    ASSERT_MSG(
+      status.code() == NROS_PLATFORM_CAN_ENOFD, "classic SocketCAN refuses a CAN-FD send");
+  }
 
   ASSERT_MSG(output.init(true, kIface), "SocketCAN CAN-FD TX initializes on vcan0");
   ASSERT_MSG(

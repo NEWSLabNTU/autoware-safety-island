@@ -29,12 +29,15 @@ image does today, so every image runs ``DDS_ONLY``. An unknown value falls
 back to ``DDS_ONLY``.
 
 The CAN output goes through nano-ros's platform CAN frame driver
-(``<nros/platform_can.h>``, RFC-0132) behind one island wrapper,
-``common/can/can_platform.hpp``. The board selects the backend and the image
+(``<nros/platform_can.h>``, RFC-0132) through nano-ros's C++ wrapper,
+``rclcpp::can::Bus`` (``<rclcpp/can.hpp>``), held by
+``common/can/control_command_can_output.hpp``. The board selects the backend and the image
 names the device; the island keeps the frame ids, the payload layout and the
 classic / FD choice. Whether an image can send CAN at all:
 
-- ``zephyr-fvp``: not built (``CONFIG_CONTROL_CMD_CAN_OUTPUT`` off). The tap
+- ``zephyr-fvp``: no backend (``CONFIG_CONTROL_CMD_CAN_OUTPUT`` and
+  ``CONFIG_CAN`` off): nano-ros's fail-loud defaults, so a CAN mode fails at
+  init. The tap
   network's ``--can-output-test`` program builds it over the UDP tunnel, the
   island's own driver (``asi_common/src/zephyr/can_udp_tunnel_driver.cpp``).
 - ``zephyr-s32z``: built (native CAN, nano-ros's Zephyr backend).

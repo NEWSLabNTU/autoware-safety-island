@@ -17,8 +17,9 @@ config CONTROL_CMD_CAN_OUTPUT
 	  Compile the CAN output path, over the transport chosen below, into
 	  the image. Where the commands go at run time (DDS_ONLY, CAN_ONLY or
 	  DDS_AND_CAN) is the launch arg control_output, which reaches the
-	  node as a parameter. Without this symbol a CAN mode has no backend
-	  and the CAN send fails at can_init().
+	  node as a parameter. Without this symbol a CAN mode has no backend:
+	  nano-ros's fail-loud defaults are linked and the output's init
+	  fails (ENOTSUP).
 
 choice CONTROL_CMD_CAN_TRANSPORT
 	prompt "CAN control-command transport"

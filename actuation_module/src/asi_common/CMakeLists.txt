@@ -62,17 +62,15 @@ else()
     RCLC_LOG_MIN_SEVERITY=NROS_LOG_MAX_LEVEL)
 endif()
 
-# The CAN control-command output (common/can/can_platform.hpp over nano-ros's
-# <nros/platform_can.h>). On Zephyr it is the Kconfig symbol
-# CONFIG_CONTROL_CMD_CAN_OUTPUT. Elsewhere it is always built: every board
-# links a frame driver backend (SocketCAN on the host-stack boards, whose
-# images name their device in [image.<id>.can]; nano-ros's weak fail-loud
-# defaults on the other boards, whose open returns ENOTSUP; the census mock
-# in a census or metadata-probe host build). The launch arg control_output
-# says whether it is used.
-if(NOT _asi_zephyr)
-  target_compile_definitions(asi_common INTERFACE CONFIG_CONTROL_CMD_CAN_OUTPUT=1)
-endif()
+# The CAN control-command output (common/can/control_command_can_output.hpp,
+# over nano-ros's rclcpp::can::Bus) is compiled into every image. Every board
+# links a frame driver backend: SocketCAN on the host-stack boards, whose
+# images name their device in [image.<id>.can]; Zephyr's CAN API when
+# CONFIG_CAN is on; nano-ros's weak fail-loud defaults elsewhere (open returns
+# ENOTSUP); the census mock in a census or metadata-probe host build. On
+# Zephyr, CONFIG_CONTROL_CMD_CAN_OUTPUT still says whether the image carries a
+# backend (CONFIG_CAN or the UDP tunnel). The launch arg control_output says
+# whether the output is used.
 
 # --- Support sources ---------------------------------------------------------
 if(_asi_zephyr)
