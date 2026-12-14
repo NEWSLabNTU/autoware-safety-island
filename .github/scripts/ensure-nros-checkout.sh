@@ -34,8 +34,12 @@ git -C "${DIR}" remote get-url newslab >/dev/null 2>&1 \
   || git -C "${DIR}" remote add newslab "${URL}"
 # --tags as west fetches: scripts/nros-cli.sh compares the checkout with the
 # release tag nros-toolchain.toml names to pick the release or source CLI.
+# --force: nano-ros moves its rolling `nros-nightly` tag every night, and a
+# checkout restored from the CI cache still holds the old one. Without it the
+# fetch refuses to clobber that tag and exits 1 -- silently under -q, so the
+# step failed with no message at all.
 if ! git -C "${DIR}" cat-file -e "${rev}^{commit}" 2>/dev/null; then
-  git -C "${DIR}" fetch -q --tags newslab "${rev}"
+  git -C "${DIR}" fetch -q --force --tags newslab "${rev}"
 fi
 git -C "${DIR}" checkout -q -f --detach "${rev}"
 echo "ensure-nros-checkout: modules/nros at ${rev}"

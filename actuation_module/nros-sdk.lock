@@ -8,9 +8,9 @@ version = "0.6.1-nros1"
 provenance = "source"
 
 [tool.qemu]
-version = "11.0.0-nros8"
+version = "11.0.0-nros9"
 provenance = "prebuilt"
-sha256 = "340c22d567a833ab454dd435672548a385d5ba543f73a4bf980e86320c735a25"
+sha256 = "7da875b7bc84fa85cb88abcdaad08195bdbb84b559ad72cbd4d6e7ad2fa41792"
 
 [source.cyclonedds-src]
 commit = "05b3c9eda50a389cbcc197c24eb0e9743344cd92"
