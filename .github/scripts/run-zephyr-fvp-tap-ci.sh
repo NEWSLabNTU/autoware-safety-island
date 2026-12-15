@@ -1,46 +1,31 @@
 #!/usr/bin/env bash
-# Privileged Zephyr FVP TAP UDP tunnel. Requires CAP_NET_ADMIN and /dev/net/tun.
+# Zephyr FVP TAP, CAN over UDP: the CAN output test program on the tap
+# network, its frames sent one per datagram by nano-ros's udp frame-driver
+# backend to `nros dev can-gateway` and onto vcan0
+# (actuation_module/test/run-fvp-tap-tunnel.sh). The program is the image
+# can_output_test_bringup:can-output-fvp-tap, built here with `nros build` and
+# booted by the test with `nros run`, as the validation step's images are
+# (run-zephyr-fvp-ci.sh).
 #
-# The workflow runs this in the devcontainer with host networking so the vcan0
-# interface prepared on the runner is visible and FVP can attach to host tap0.
-# The Zephyr workspace cache is restored by the workflow; initialize it here
-# when that cache is cold.
+# The build runs here; the test runs in a network namespace of its own with
+# tap0 and vcan0 made inside it (scripts/run-in-netns.sh): a docker container
+# with NET_ADMIN and /dev/net/tun on a dev box, the job container itself on
+# CI (ASI_NETNS_DIRECT=1; the workflow gives it the same two). No sudo, no
+# password, and no host interface is created or changed.
 
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-BUILD_ROOT="${ROOT_DIR}/build/zephyr-fvp-tap-can"
-TAP="${FVP_TAP_INTERFACE:-tap0}"
-IFACE="${SAFETY_ISLAND_CAN_IFACE:-vcan0}"
+CAN_TAP_IMAGE="can_output_test_bringup:can-output-fvp-tap"
 
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
-
-# Local runs may skip when the privileged setup is unavailable; on CI the
-# workflow provides tun and vcan, so the same condition fails the job.
-skip_or_fail()
-{
-  if [ -n "${GITHUB_ACTIONS:-}" ]; then
-    echo "$1 (required on CI)" >&2
-    exit 1
-  fi
-  echo "SKIP: $1"
-  exit 0
-}
-
-# Probe the tunnel prerequisites before the FVP download and Zephyr build so
-# an unusable environment fails in seconds instead of after several minutes.
-ensure_tunnel_devices()
-{
-  [ -e /dev/net/tun ] || skip_or_fail "/dev/net/tun is missing"
-  if ! ip link show "${TAP}" >/dev/null 2>&1; then
-    ip tuntap add dev "${TAP}" mode tap 2>/dev/null ||
-      skip_or_fail "cannot create ${TAP} (need CAP_NET_ADMIN and tun)"
-  fi
-  if ! ip link show "${IFACE}" >/dev/null 2>&1; then
-    ip link add "${IFACE}" type vcan 2>/dev/null ||
-      skip_or_fail "cannot create ${IFACE} (need CAP_NET_ADMIN and the vcan module)"
-  fi
-}
+# The environment run-zephyr-fvp-ci.sh sets around a Zephyr configure, for
+# the same reasons (see there): idlc's libraries, the message prefixes, no
+# CMAKE_PREFIX_PATH (and no NROS_REPO_DIR, which nano-ros does not read).
+# `nros run` re-enters the build, so the test inherits it.
+add_ros_lib_paths
+source_ament_env
+export CMAKE_PREFIX_PATH=""
 
 ensure_zephyr_workspace()
 {
@@ -49,6 +34,7 @@ ensure_zephyr_workspace()
   (
     cd "${ROOT_DIR}"
     if [ ! -d .west ]; then
+      .github/scripts/ensure-nros-checkout.sh
       west init -l actuation_module
       west update
     fi
@@ -57,23 +43,38 @@ ensure_zephyr_workspace()
 }
 
 mkdir -p "${ROOT_DIR}/build"
-ensure_tunnel_devices
 ensure_zephyr_workspace
+# nano-ros's Zephyr 3.7 patch set, as run-zephyr-fvp-ci.sh applies it
+# (idempotent): a Rust image refuses to configure without it.
+bash "${ROOT_DIR}/modules/nros/scripts/zephyr/patches/3.7.sh" "${ROOT_DIR}"
 ensure_fvp_available
+# The CLI the validation step selected (the pin's, or the prebuilt release);
+# the test reads it from NROS_CLI.
+nros_cli_select
+nros_provision fvp-aemv8r-smp:cyclonedds
+export NROS_CLI
 
-echo "Zephyr FVP TAP UDP tunnel build"
-"${ROOT_DIR}/build.sh" --platform zephyr-fvp --network tap --can-output-test \
-  --control-output CAN_ONLY -d "${BUILD_ROOT}"
+echo "Zephyr FVP TAP CAN-over-UDP build (nros build ${CAN_TAP_IMAGE})"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build "${CAN_TAP_IMAGE}" )
 
-set +e
-"${ROOT_DIR}/actuation_module/test/run-fvp-tap-tunnel.sh" "${BUILD_ROOT}"
-tap_rc=$?
-set -e
-if [ "${tap_rc}" = "77" ]; then
-  skip_or_fail "FVP TAP tunnel setup failed (no CAP_NET_ADMIN, tun, or vcan)"
-fi
-if [ "${tap_rc}" != "0" ]; then
-  echo "FVP TAP tunnel failed: ${tap_rc}" >&2
-  exit "${tap_rc}"
-fi
-echo "FVP TAP tunnel OK"
+echo "Zephyr FVP TAP CAN-over-UDP run (nros run ${CAN_TAP_IMAGE}; tap0 + vcan0 in a network namespace of their own)"
+# The model console and the gateway log go beside the FVP lane's logs (the
+# zephyr-fvp-logs artifact).
+export FVP_TAP_LOG_DIR="${FVP_TAP_LOG_DIR:-${ROOT_DIR}/build/zephyr-fvp/logs}"
+FVP_TAP_CAN_IMAGE="${CAN_TAP_IMAGE}" "${ROOT_DIR}/scripts/run-in-netns.sh" --vcan --tap \
+  --env NROS_CLI --env FVP_TAP_CAN_IMAGE -- \
+  "${ROOT_DIR}/actuation_module/test/run-fvp-tap-tunnel.sh"
+echo "FVP TAP CAN over UDP OK"
+
+# nano-ros 0758 part 2 (phase-15 P5): the fvp-tap controller image re-syncs
+# its SNTP epoch (clock.sntp_resync_interval_ms > 0) while
+# scripts/sntp-server.py steps its time, and the stamps of the island's own
+# control_cmd follow the step (actuation_module/test/run-fvp-tap-resync.sh).
+echo "Zephyr FVP TAP controller build (SNTP re-sync)"
+"${ROOT_DIR}/build.sh" --platform zephyr-fvp --network tap \
+  -d "${ROOT_DIR}/build/zephyr-fvp-tap"
+echo "Zephyr FVP TAP SNTP re-sync run (tap0 in a network namespace of its own)"
+RESYNC_LOG_DIR="${FVP_TAP_LOG_DIR}" "${ROOT_DIR}/scripts/run-in-netns.sh" --tap \
+  --env RESYNC_LOG_DIR -- \
+  "${ROOT_DIR}/actuation_module/test/run-fvp-tap-resync.sh" "${ROOT_DIR}/build/zephyr-fvp-tap"
+echo "FVP TAP SNTP re-sync OK"

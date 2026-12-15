@@ -1,96 +1,150 @@
 #!/usr/bin/env bash
-# FreeRTOS POSIX runtime CI phases.
+# FreeRTOS POSIX runtime CI phases — nano-ros workspace lane (phase-4 W5.a).
+#
+# This lane proves: the workspace build (nros configure + codegen + host
+# CycloneDDS self-provision) and the runtime -- board-owned FreeRTOS
+# scheduler, controller task boot markers, CAN mock, control-loop spin -- and
+# runs the unit and DDS loopback test programs. Every run is `nros run <image>
+# --expect <line>... --timeout N`.
 
 set -euo pipefail
 
 ROOT_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-BUILD_ROOT="${ROOT_DIR}/build/freertos-posix"
+NROS="${ROOT_DIR}/modules/nros"
 
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 1 - FreeRTOS POSIX full controller build + runtime smoke"
-"${ROOT_DIR}/build.sh" --platform freertos-posix -d "${BUILD_ROOT}"
-run_with_timeout "${BUILD_ROOT}/actuation_freertos" \
-  "${BUILD_ROOT}/controller.log" 20
-require_marker "${BUILD_ROOT}/controller.log" "FreeRTOS POSIX simulator starting..."
-require_marker "${BUILD_ROOT}/controller.log" "Starting Controller Node..."
-require_marker "${BUILD_ROOT}/controller.log" "Controller Node Started"
-require_marker "${BUILD_ROOT}/controller.log" "Actuation Safety Island is Live"
-require_marker "${BUILD_ROOT}/controller.log" "Network interface (by name): lo [CONFIG_DDS_NETWORK_INTERFACE]"
-echo "Controller smoke OK: all markers observed"
+echo "Phase 0 - nano-ros provisioning (CLI, the boards' toolchains and sources)"
+nros_cli_select
+# The FreeRTOS kernel, Cyclone DDS and corrosion (the CMake road's Rust
+# bridge, nano-ros RFC-0104 D10) for the images; zenoh for the test entries'
+# census host. See nros_provision in ci-helpers.sh.
+nros_provision freertos-posix:cyclonedds linux:cyclonedds linux:zenoh
 
-# SI_DDS_INTERFACE overrides the compile-time interface at runtime, so one
-# released binary serves loopback (CI) and a LAN. Prove each selector form.
-SI_DDS_INTERFACE=127.0.0.1 run_with_timeout "${BUILD_ROOT}/actuation_freertos" \
-  "${BUILD_ROOT}/controller-env-ip.log" 8
-require_marker "${BUILD_ROOT}/controller-env-ip.log" "Network interface (by IP address): 127.0.0.1 [SI_DDS_INTERFACE]"
-require_marker "${BUILD_ROOT}/controller-env-ip.log" "Actuation Safety Island is Live"
-SI_DDS_INTERFACE=auto run_with_timeout "${BUILD_ROOT}/actuation_freertos" \
-  "${BUILD_ROOT}/controller-env-auto.log" 8
-require_marker "${BUILD_ROOT}/controller-env-auto.log" "Network interface: auto [SI_DDS_INTERFACE]"
-require_marker "${BUILD_ROOT}/controller-env-auto.log" "Actuation Safety Island is Live"
-echo "SI_DDS_INTERFACE override OK"
+# The image's build environment: message sources from the ROS / Autoware
+# install (AMENT_PREFIX_PATH). nano-ros reads no NROS_REPO_DIR: the CLI the
+# build runs names its own nano-ros (the release SDK, or modules/nros for a
+# source CLI), and nros_provision above fetches that SDK's sources.
+source_ament_env
+export CMAKE_PREFIX_PATH=""
 
-echo "Phase 2 - FreeRTOS POSIX unit_test build + run"
-"${ROOT_DIR}/build.sh" --platform freertos-posix -d "${BUILD_ROOT}-unit" --unit-test
-run_with_timeout "${BUILD_ROOT}-unit/actuation_freertos" \
-  "${BUILD_ROOT}-unit/unit.log" 30
-require_marker "${BUILD_ROOT}-unit/unit.log" "=== All Tests Passed ==="
-echo "unit_test OK"
-
-echo "Phase 3 - FreeRTOS POSIX DDS pub/sub paired build + run"
-"${ROOT_DIR}/build.sh" --platform freertos-posix -d "${BUILD_ROOT}-pub" --dds-publisher
-"${ROOT_DIR}/build.sh" --platform freertos-posix -d "${BUILD_ROOT}-sub" --dds-subscriber
-
-sub_log="${BUILD_ROOT}-sub/sub.log"
-pub_log="${BUILD_ROOT}-pub/pub.log"
-rm -f "${sub_log}" "${pub_log}"
-
-# Subscriber first so discovery is hot when the publisher boots
-"${BUILD_ROOT}-sub/actuation_freertos" >"${sub_log}" 2>&1 &
-sub_pid=$!
-sleep 2
-
-# Publisher publishes /vehicle/status/steering_status every 2s.
-# --kill-after escalates to SIGKILL if the binary ignores SIGTERM.
-set +e
-timeout --kill-after=5s 15s \
-  "${BUILD_ROOT}-pub/actuation_freertos" >"${pub_log}" 2>&1
-pub_rc=$?
-set -e
-if ! is_success_or_timeout "$pub_rc"; then
-  dump_log "${pub_log}"
-  dump_log "${sub_log}"
-  kill_with_timeout "${sub_pid}"
-  echo "Publisher exited unexpectedly: ${pub_rc}" >&2
-  exit "${pub_rc}"
-fi
-
-# Drain time for the subscriber to consume in-flight messages,
-# then bounded teardown (SIGTERM -> SIGKILL after grace period).
-sleep 2
-kill_with_timeout "${sub_pid}"
-
-require_marker "${pub_log}" "Starting DDS publisher"
-
-count=$(grep -c "STEERING REPORT" "${sub_log}" || true)
-if [ "${count}" -lt 2 ]; then
-  dump_log "${pub_log}"
-  dump_log "${sub_log}"
-  echo "Subscriber observed ${count} STEERING REPORTs; need >= 2" >&2
+echo "Phase 1 - FreeRTOS POSIX (nano-ros) controller build"
+build_log="$(mktemp)"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:freertos-posix ) 2>&1 | tee "${build_log}"
+# nros build names the executable it produced (build.sh reads the same line);
+# the rosbag replay (Phase 8) runs it directly.
+controller_entry="$(sed -n 's/^  artifact: //p' "${build_log}" | tail -1)"
+rm -f "${build_log}"
+if [ -z "${controller_entry}" ] || [ ! -x "${controller_entry}" ]; then
+  echo "nros build controller_bringup:freertos-posix reported no executable artifact." >&2
   exit 1
 fi
-echo "DDS pair OK: subscriber observed ${count} STEERING REPORTs"
+# The stable link build.sh leaves (release.yml stages the binary from it).
+mkdir -p "${ROOT_DIR}/build/freertos-posix"
+ln -sfn "${controller_entry}" "${ROOT_DIR}/build/freertos-posix/actuation_posix_entry"
 
-echo "Phase 4 - FreeRTOS POSIX CAN output tests"
-"${ROOT_DIR}/build.sh" --platform freertos-posix -d "${BUILD_ROOT}-can" \
-  --can-output-test --control-output DDS_AND_CAN
-run_with_timeout "${BUILD_ROOT}-can/actuation_freertos" \
-  "${BUILD_ROOT}-can/can.log" 20
-require_marker "${BUILD_ROOT}-can/can.log" "CAN output tests passed"
-echo "CAN test OK"
+# nros build ran `nros configure` before the cmake configure; this asserts nothing it writes
+# is missing or stale afterwards (nano-ros's CI hook for the same check).
+echo "Phase 1b - nros configure --check"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" configure --check . )
+
+# nano-ros's layout checks: the bringup is pure declarative, every
+# [[component]] row names <pkg>::<Class> and no system.toml sits beside a
+# component, and the workspace's own Zephyr board package resolves (descriptor,
+# package.xml announcement, network, nano_ros_use_board() projection). None of
+# them builds anything.
+echo "Phase 1c - nros check: bringup, workspace layout, S32Z270 Zephyr board package"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" check --bringup src/controller_bringup && \
+    "${NROS_CLI}" check --workspace && \
+    "${NROS_CLI}" check s32z270-rtu0-zephyr )
+
+# Every parameter the controller declares must be seeded by
+# controller_bringup/config/*.param.yaml or the launch file, with a value of
+# its declared type. (nano-ros sizes each image's parameter store from the
+# declarations.)
+echo "Phase 1d - parameter seeds"
+# The image's resolved plan: the census metadata and the launch record, in
+# the configuration-hashed, per-image build directory `nros build` used
+# (nano-ros issue 2702: <...>-<bringup>-<image>/cmake).
+plan_dir="$(ls -td "${ROOT_DIR}"/actuation_module/build/freertos-cyclonedds-freertos-posix-cfg*-controller_bringup-freertos-posix/cmake/nros-plan | head -1)"
+python3 "${ROOT_DIR}/.github/scripts/check-param-seeds.py" "${plan_dir}" \
+  "${ROOT_DIR}/actuation_module/src/controller_bringup"
+
+# CycloneDDS on this lane links whatever the image supplies -- in the Autoware
+# devcontainer that includes iceoryx -- and the LINKER finding a library says
+# nothing about the LOADER finding it. CI died here with
+#   error while loading shared libraries: libiceoryx_binding_c.so
+# after a clean build and link. Put the prefixes' lib dirs on the run-time path.
+#
+# Shared with the Zephyr lane, which needs the same directories for a different
+# reason -- see add_ros_lib_paths in ci-helpers.sh.
+add_ros_lib_paths
+
+# `nros run` starts the image as a host process and passes once every --expect
+# line has appeared on its console:
+#   - the boot markers and "is Live";
+#   - DDS_ONLY: the bringup's seeded control_output drives the node
+#     (launch-parameter seeding end to end; the CAN path is the Zephyr lane's
+#     can-output-test);
+#   - the control loop spins with no upstream Autoware to feed it, so it takes
+#     the not-ready path every cycle, and the supervisor
+#     (vp_si_control_contract) publishes HOLD with the stopped payload there
+#     rather than nothing (silence lets a stale command stay latched);
+echo "Phase 2 - runtime smoke (nros run)"
+( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" run controller_bringup:freertos-posix --timeout 60 \
+    --expect "Starting Controller Node" \
+    --expect "Controller Node Started" \
+    --expect "Actuation Safety Island is Live" \
+    --expect "Control command output mode: DDS_ONLY" \
+    --expect "Supervision mode: si" \
+    --expect "Control is skipped since input data is not ready." )
+echo "Controller smoke OK: boot markers + control-loop spin observed"
+
+# The DDS interface is Cyclone's own CYCLONEDDS_URI, which nano-ros's hosted
+# Cyclone reads when it opens the session, so one released binary serves
+# loopback (CI) and a LAN. By address and by name:
+echo "Phase 2b - CYCLONEDDS_URI interface selection"
+for sel in 'address="127.0.0.1"' 'name="lo"'; do
+  ( cd "${ROOT_DIR}/actuation_module" && \
+      CYCLONEDDS_URI="<General><Interfaces><NetworkInterface ${sel} presence_required=\"true\"/></Interfaces></General>" \
+      "${NROS_CLI}" run controller_bringup:freertos-posix --timeout 30 \
+        --expect "Actuation Safety Island is Live" )
+done
+# A name that is no interface (presence_required) makes the session refuse to
+# open: proof the URI is applied, not only accepted. The run passes on the
+# refusal, and fails if its console reaches "is Live" first (--forbid).
+( cd "${ROOT_DIR}/actuation_module" && \
+    CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="nosuch0" presence_required="true"/></Interfaces></General>' \
+    "${NROS_CLI}" run controller_bringup:freertos-posix --timeout 30 \
+      --expect "RMW session open failed" \
+      --forbid "Actuation Safety Island is Live" )
+echo "CYCLONEDDS_URI interface selection OK"
+
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup), on the same board; nano-ros
+# generates each image's entry, as for the controller.
+echo "Phase 2c - unit test (nros run)"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" build unit_test_bringup:unit-test-posix && \
+    "${NROS_CLI}" run unit_test_bringup:unit-test-posix --timeout 60 \
+      --expect "=== All Tests Passed ===" )
+
+echo "Phase 2d - DDS loopback test (nros run)"
+( cd "${ROOT_DIR}/actuation_module" && \
+    "${NROS_CLI}" build dds_loopback_test_bringup:dds-loopback-posix && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:dds-loopback-posix --timeout 60 \
+      --expect "Starting DDS loopback test" \
+      --expect "STEERING REPORT" \
+      --expect "DDS loopback test passed" )
+
+echo "Phase 3 - supervision / policy host unit tests (dependency-free)"
+cmake -S "${ROOT_DIR}/actuation_module/src/controller_pkg/test" -B "${ROOT_DIR}/build/freertos-posix-host-tests"
+cmake --build "${ROOT_DIR}/build/freertos-posix-host-tests"
+ctest --test-dir "${ROOT_DIR}/build/freertos-posix-host-tests" --output-on-failure
+echo "host unit tests OK"
 
 echo "Phase 5 - Python CAN decoder golden vectors"
 python3 "${ROOT_DIR}/demo/can_carla_bridge/test_decoder.py"
@@ -100,11 +154,11 @@ echo "CAN bridge checks OK"
 echo "Phase 6 - Bridge contract (bridge-config.yaml vs topics.rst, cyclonedds-domain2.xml)"
 python3 "${ROOT_DIR}/.github/scripts/check-bridge-contract.py"
 
-echo "Phase 7 - CAN UDP tunnel pack/unpack"
-python3 "${ROOT_DIR}/demo/can_tunnel_bridge/test_datagram.py"
-echo "CAN UDP datagram tests OK"
-
+# The rosbag replay (upstream AWF #77, ported to the nano-ros image): the
+# recorded follower inputs go into the Phase 1 controller over DDS, its
+# control_cmd is compared with Autoware's own follower for the same bag, and
+# when the bag ends the source watchdogs must latch SI_STOP.
 echo "Phase 8 - Rosbag replay against the Autoware reference, then source-loss stop"
-"${ROOT_DIR}/.github/scripts/run-freertos-posix-replay-ci.sh" "${BUILD_ROOT}/actuation_freertos"
+"${ROOT_DIR}/.github/scripts/run-freertos-posix-replay-ci.sh" "${controller_entry}"
 
-echo "FreeRTOS POSIX runtime validation OK"
+echo "FreeRTOS POSIX (nano-ros) runtime validation OK"

@@ -18,12 +18,20 @@ the control_cmd it publishes. This script checks three things:
      then followed commands, then stop commands: a stop command between two
      followed ones means the controller resumed following after it stopped.
 
-Usage: check-rosbag-replay.py COMMANDS.csv CONTROLLER.log REFERENCE.yaml BAG_END_S
+Usage: check-rosbag-replay.py COMMANDS.csv CONTROLLER.log REFERENCE.yaml BAG_END_S [REFERENCE_PERIOD_S]
 
 BAG_END_S is when the bag finished playing, on the monotonic clock the
 recorder stamps commands with (received_s).
+
+REFERENCE_PERIOD_S is the control period the reference was recorded at. The
+steering comparison pairs commands by index, so it needs both sequences at the
+same rate: given a period, the followed commands are first resampled onto that
+period's grid by their arrival time (the command last received at or after
+each grid point). Without it the controller is assumed to run at the
+reference's period.
 """
 
+import bisect
 import csv
 import re
 import sys
@@ -94,12 +102,25 @@ def mean_steering_diff(followed, reference):
     return best
 
 
+def resample(commands, period_s):
+    """Steering of `commands` (followed, in arrival order) on a period_s grid."""
+    times = [command[3] for command in commands]
+    out = []
+    t = times[0]
+    while t <= times[-1]:
+        i = min(bisect.bisect_left(times, t), len(times) - 1)
+        out.append(commands[i][0])
+        t += period_s
+    return out
+
+
 def main() -> int:
     commands = load_commands(sys.argv[1])
     with open(sys.argv[2], errors="replace") as source:
         log = source.read()
     reference = load_reference_steering(sys.argv[3])
     bag_end_s = float(sys.argv[4])
+    reference_period_s = float(sys.argv[5]) if len(sys.argv) > 5 else None
 
     if not commands:
         fail("no control_cmd was recorded")
@@ -130,7 +151,10 @@ def main() -> int:
             f"the controller stopped following {stopped_early_s:.2f} s before the bag ended "
             f"(limit {MAX_STOP_BEFORE_BAG_END_S} s): a source watchdog latched during the replay"
         )
-    followed = [commands[i][0] for i in followed_indexes]
+    if reference_period_s is None:
+        followed = [commands[i][0] for i in followed_indexes]
+    else:
+        followed = resample([commands[i] for i in followed_indexes], reference_period_s)
     alignment = mean_steering_diff(followed, reference)
     if alignment is None:
         fail("the recorded and reference sequences do not overlap enough to compare")
@@ -157,7 +181,7 @@ def main() -> int:
         fail("the stop commanded a negative speed")
 
     print(
-        f"rosbag replay OK: {len(followed)} followed commands, steering within "
+        f"rosbag replay OK: {len(followed_indexes)} followed commands, steering within "
         f"{diff:.4f} rad of the Autoware reference (shift {shift}); following stopped "
         f"{-stopped_early_s:+.2f} s after the bag ended, SI_STOP latched on "
         f"{latch.group(1)}, then {len(tail)} stop commands"
