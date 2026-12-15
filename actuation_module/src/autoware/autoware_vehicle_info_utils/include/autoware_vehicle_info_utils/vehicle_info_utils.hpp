@@ -17,7 +17,7 @@
 
 #include "autoware_vehicle_info_utils/vehicle_info.hpp"
 
-#include "common/node/node.hpp"
+#include <rclcpp/rclcpp.hpp>
 
 namespace autoware::vehicle_info_utils
 {
@@ -29,7 +29,7 @@ class VehicleInfoUtils
 public:
   /// Constructor
   // NOTE(soblin): this throws which should be replaced with a factory
-  explicit VehicleInfoUtils(AsiNode & node);
+  explicit VehicleInfoUtils(rclcpp::Node & node);
   
   /// Default constructor
   VehicleInfoUtils();

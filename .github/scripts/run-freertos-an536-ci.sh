@@ -28,44 +28,35 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel, SDK tools)"
+echo "Phase 0 - nano-ros provisioning (CLI, the boards' toolchains and sources)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
-nros_release_sources zenoh-pico mbedtls
-
-# Corrosion is needed by every CMake-road lane (see run-freertos-posix-ci.sh).
+# The board plan brings, from the nano-ros SDK store, what a stock runner
+# lacks, so CI matches what a developer gets locally:
 #
-# Two tools this lane needs that a stock runner does not have, both from the
-# nano-ros SDK store so CI matches what a developer gets locally:
-#
-#   * QEMU >= 9.0 — mps3-an536 does not exist before it, and Ubuntu 22.04 ships
+#   * QEMU >= 9.0 -- mps3-an536 does not exist before it, and Ubuntu 22.04 ships
 #     6.2. The store's build is 11.0.0.
-#   * arm-none-eabi-gcc 13.2 — the system 10.3 REJECTS the entry codegen's C++
+#   * arm-none-eabi-gcc 13.2 -- the system 10.3 REJECTS the entry codegen's C++
 #     designated initializers, which fails deep in the build with an error that
 #     reads as a codegen bug rather than a toolchain-age one (the same trap
 #     build.sh's SDK-first PATH order exists to avoid).
-# One tool per call keeps the failure message naming the tool that failed
-# (`--tool` is repeatable since nano-ros phase-447, but one plan hides which).
+#   * the FreeRTOS kernel, lwIP, Cyclone DDS and corrosion.
 #
-# Run from actuation_module/ so the committed nros-sdk.lock there governs the
-# versions (the lock is the project's record; `nros update` moves it).
-for tool in qemu arm-none-eabi-gcc corrosion; do
-  ( cd "${ROOT_DIR}/actuation_module" && \
-      "${NROS_CLI}" setup --tool "${tool}" ) || {
-    echo "SDK provisioning failed for ${tool} — see the nros setup output above." >&2
-    exit 1
-  }
-done
+# Plus zenoh for the test entries' census host. See nros_provision in
+# ci-helpers.sh.
+nros_provision mps3-an536-freertos:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
-# install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
+# install (AMENT_PREFIX_PATH). nano-ros reads no NROS_REPO_DIR: the CLI the
+# build runs names its own nano-ros (the release SDK, or modules/nros for a
+# source CLI), and nros_provision above fetches that SDK's sources.
 source_ament_env
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${NROS}"
-# The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
-# DDS) from the SDK store, as the nano-ros book provisions a board.
-( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
+if [ "${NROS_CLI_MODE}" = "release" ]; then
+  # The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
+  # DDS) from the SDK store, as the nano-ros book provisions a board.
+  ( cd "${ROOT_DIR}/actuation_module" && \
+      "${NROS_CLI}" setup mps3-an536-freertos --rmw cyclonedds )
+fi
 
 echo "Phase 1 - AN536 (emulated Cortex-R52) controller build"
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" build controller_bringup:an536 )
@@ -93,9 +84,14 @@ echo "Phase 1b - nros configure --check"
 #     (10.0.2.2) to this host's loopback, so the demo responder serves it
 #     here. nano-ros resolves the source after the network is up, so the
 #     verdict line says `board`, the first cycle stamps absolute, and the
-#     sync line names source 3 (board).
+#     sync line names source 3 (board);
+#   - the board re-ask (nano-ros issue 2866, closing 0772): the responder
+#     steps its time by +1000 s 15 s after its first answer, and the island,
+#     re-asking its board hook every 2 s (clock.board_resync_interval_ms),
+#     says "Stamp clock moved: +1000 s" once its stamps follow.
 echo "Phase 2 - runtime smoke on QEMU (nros run)"
-python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 &
+python3 "${ROOT_DIR}/scripts/sntp-server.py" --bind 127.0.0.1 --port 12123 \
+    --step-seconds 1000 --step-after-seconds 15 &
 SNTP_PID=$!
 trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
 ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" run controller_bringup:an536 --timeout 90 \
@@ -110,23 +106,24 @@ trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
     --expect "Control command output mode: DDS_ONLY" \
     --expect "sched task priority set sched_task=\`control\`" \
     --expect "Supervision mode: si" \
-    --expect "Control is skipped since input data is not ready." )
+    --expect "Control is skipped since input data is not ready." \
+    --expect "Stamp clock moved: +1000 s" )
 kill "${SNTP_PID}" 2>/dev/null || true
 echo "AN536 smoke OK: R52 boot + lwIP + controller markers + control-loop spin"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup), on the same board. Their entry is the program's own
-# package; nros run takes its executable from the build (nano-ros issue 2752).
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup), on the same board; nano-ros
+# generates each image's entry, as for the controller.
 echo "Phase 3 - unit test on QEMU (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build unit_test_bringup:mps3-an536-freertos && \
-    "${NROS_CLI}" run unit_test_bringup:mps3-an536-freertos --timeout 120 \
+    "${NROS_CLI}" build unit_test_bringup:unit-test-an536 && \
+    "${NROS_CLI}" run unit_test_bringup:unit-test-an536 --timeout 120 \
       --expect "=== All Tests Passed ===" )
 
 echo "Phase 4 - DDS loopback test on QEMU (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build dds_loopback_test_bringup:mps3-an536-freertos && \
-    "${NROS_CLI}" run dds_loopback_test_bringup:mps3-an536-freertos --timeout 120 \
+    "${NROS_CLI}" build dds_loopback_test_bringup:dds-loopback-an536 && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:dds-loopback-an536 --timeout 120 \
       --expect "Starting DDS loopback test" \
       --expect "STEERING REPORT" \
       --expect "DDS loopback test passed" )

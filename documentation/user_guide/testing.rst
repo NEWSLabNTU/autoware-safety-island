@@ -26,19 +26,22 @@ Unit test (node + DDS round-trip)
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run unit_test_bringup:fvp-aemv8r-smp --expect "=== All Tests Passed ===" --timeout 200
+  $ nros run unit_test_bringup:unit-test-fvp --expect "=== All Tests Passed ===" --timeout 200
 
-Runs ``actuation_module/test/unit_test.cpp`` as an image of its own
-(``src/test_bringup/unit_test``) on every board that runs it: the FVP
-(``fvp-aemv8r-smp``), the FreeRTOS POSIX simulator (``freertos-posix``) and
-QEMU's ``mps3-an536-freertos``. ``nros run`` builds the image when it is
+Runs the ``asi_unit_test::UnitTest`` component
+(``actuation_module/src/asi_tests/asi_unit_test``), launched by
+``src/unit_test_bringup``, on every board that runs it: the FVP
+(``unit-test-fvp``), the FreeRTOS POSIX simulator (``unit-test-posix``) and
+QEMU's mps3-an536 (``unit-test-an536``). Like the controller, each test is a
+nano-ros component with a launch file and contract, and nano-ros generates
+the image's entry. ``nros run`` builds the image when it is
 stale and passes once the line has appeared. A Zephyr image builds against
 this checkout's west workspace (``west init -l actuation_module`` and
 ``west update`` at the repository root): ``nros`` finds it from
 ``actuation_module`` with no flag. The test creates a DDS
 publisher and subscriber on the same topic, drives a node timer, and checks
 that messages arrive and callbacks fire as expected. Useful as a smoke test
-after changes to ``include/common/node/`` or ``include/common/dds/``.
+after changes to the node, parameter or DDS paths.
 
 **********************
 DDS publisher only
@@ -48,7 +51,9 @@ DDS publisher only
 
   $ ./build.sh --dds-publisher
 
-Builds ``actuation_module/test/dds_pub.cpp``. The firmware creates a DDS
+Builds ``actuation_module/src/asi_tests/asi_dds_pub_test/src/dds_pub.cpp`` as
+the image ``dds_pub_test_bringup:dds-pub-fvp`` (``-tap`` with ``--network
+tap``; ``src/dds_pub_test_bringup``). The firmware creates a DDS
 writer and publishes sample messages in a loop. Pair with a DDS subscriber
 on another machine (for example ``ddsperf``) to validate discovery and
 network path.
@@ -61,7 +66,9 @@ DDS subscriber only
 
   $ ./build.sh --dds-subscriber
 
-Builds ``actuation_module/test/dds_sub.cpp``. The firmware creates a DDS
+Builds ``actuation_module/src/asi_tests/asi_dds_sub_test/src/dds_sub.cpp`` as
+the image ``dds_sub_test_bringup:dds-sub-fvp`` (``-tap`` with ``--network
+tap``; ``src/dds_sub_test_bringup``). The firmware creates a DDS
 reader and logs every message it receives. Pair with an external publisher
 to validate the inbound path.
 
@@ -72,15 +79,15 @@ CAN output
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run can_output_test_bringup:fvp-aemv8r-smp --expect "CAN output tests passed" \
+  $ nros run can_output_test_bringup:can-output-fvp --expect "CAN output tests passed" \
       --forbid "ZEPHYR FATAL ERROR" --timeout 200
 
-Runs ``actuation_module/test/can_output_test.cpp`` as an image of its own
-(``src/test_bringup/can_output_test``) on the FVP. The test validates the
+Runs ``actuation_module/src/asi_tests/asi_can_output_test/src/can_output_test.cpp`` as an image of its own
+(``src/can_output_test_bringup``) on the FVP. The test validates the
 control-command encoder and the output modes, then sends a command through
 nano-ros's CAN frame driver over ``zephyr,can-loopback`` and reads the frames
-back. ``./build.sh --can-output-test`` still builds it as a Zephyr test
-program (``test/zephyr_app``), for the tap network's UDP tunnel below. The
+back. ``./build.sh --can-output-test`` builds the same image (with ``--network
+tap``, its ``can-output-fvp-tap`` image for the UDP tunnel below). The
 ``freertos-posix`` controller image sends through nano-ros's SocketCAN backend
 on its ``[image.<id>.can] device`` (``vcan0``). See ``demo/can_carla_bridge/README.md``.
 
@@ -112,30 +119,24 @@ or by hand:
   $ ./build.sh --platform freertos-posix --can-output-test -d build/freertos-posix-can
   $ scripts/run-in-netns.sh --vcan --root -- \
       actuation_module/test/run-vcan-roundtrip.sh build/freertos-posix-can/can_vcan_sender
-  $ scripts/run-in-netns.sh --vcan --root -- \
-      actuation_module/test/run-udp-tunnel-roundtrip.sh
 
 On ``freertos-posix``, ``--can-output-test`` builds the controller image and,
 beside it, ``can_vcan_sender``: the island's encoder through nano-ros's
 SocketCAN backend of ``<nros/platform_can.h>``. The sender emits one classic
 batch and one CAN-FD frame on ``vcan0``; the Python decoder receives and
 checks both; then, with ``vcan0`` at the classic MTU, CAN-FD init must fail
-closed. ``--root`` because that check changes ``vcan0``'s MTU. The UDP
-roundtrip sends a tunnelled batch to the host gateway
-(``demo/can_tunnel_bridge/gateway.py``), which puts it on ``vcan0`` for the
-decoder. Run outside a namespace, the scripts still fall back to
-``unshare -rn`` and exit 77 when neither works. CI runs both in the
+closed. ``--root`` because that check changes ``vcan0``'s MTU. Run outside a
+namespace, the script still falls back to ``unshare -rn`` and exits 77 when
+neither works. CI runs it in the
 FreeRTOS POSIX job, whose container has ``NET_ADMIN`` (``ASI_NETNS_DIRECT=1``:
 the job container is the namespace).
 
-Python decoder golden vectors and UDP tunnel pack/unpack (no ``vcan``,
-no ``python-can``, no CARLA):
+Python decoder golden vectors (no ``vcan``, no ``python-can``, no CARLA):
 
 .. code-block:: console
 
   $ python3 demo/can_carla_bridge/test_decoder.py
   $ python3 demo/can_carla_bridge/test_bridge.py
-  $ python3 demo/can_tunnel_bridge/test_datagram.py
 
 The closed-loop deployment contract check runs in Open AD Kit PR #146:
 
@@ -143,7 +144,7 @@ The closed-loop deployment contract check runs in Open AD Kit PR #146:
 
   $ python3 deployments/safety-island-carla-simulation/test_contract.py
 
-Zephyr FVP TAP UDP tunnel (phase-15 P10; needs the FVP):
+Zephyr FVP TAP, CAN over UDP (phase-15 P10; needs the FVP):
 
 .. code-block:: console
 
@@ -154,19 +155,25 @@ or by hand:
 
 .. code-block:: console
 
-  $ ./build.sh --platform zephyr-fvp --network tap --can-output-test \
-      -d build/zephyr-fvp-tap-can
+  $ (cd actuation_module && nros build can_output_test_bringup:can-output-fvp-tap)
   $ scripts/run-in-netns.sh --vcan --tap -- \
-      actuation_module/test/run-fvp-tap-tunnel.sh build/zephyr-fvp-tap-can
+      actuation_module/test/run-fvp-tap-tunnel.sh
 
-On the tap network ``--can-output-test`` builds the test program with
-``CAN_ONLY`` over the UDP tunnel. ``--tap`` makes ``tap0`` (owned by the
-calling user, ``192.168.10.1/24``, up) in the container; the model opens it
-as that user, its frames reach the gateway on ``192.168.10.1:5555`` and land
-on the container's ``vcan0``, where the decoder must accept a command and the
-console must say ``CAN output tests passed``. The model starts from the
-build dir's recorded command (``build.sh --run``), so the container needs
-neither west nor cmake; ``ARMFVP_BIN_PATH``'s install is mounted read-only.
+The program is the image ``can_output_test_bringup:can-output-fvp-tap``
+(``actuation_module/src/can_output_test_bringup/system.toml``): the
+controller's tap network (``net-fvp-tap.toml``, ``prj-fvp-tap.conf``) plus
+``CAN_ONLY`` (``output_can_only.conf``) over nano-ros's udp frame-driver
+backend (``[image.can-output-fvp-tap.can] driver = "udp"``, peer
+``192.168.10.1:5555``), and ``run.nic = { tap = "tap0" }`` for the model.
+``build.sh --network tap --can-output-test`` refuses and names it. ``--tap``
+makes ``tap0`` (owned by the calling user, ``192.168.10.1/24``, up) in the
+namespace; the script boots the image with ``nros run ... --expect "CAN
+output tests passed"``, its frames reach the gateway on
+``192.168.10.1:5555`` and land on the namespace's ``vcan0``, where the
+decoder must accept a command. ``nros run`` needs the build's environment
+(the CLI, west, ``ARMFVP_BIN_PATH``, the message prefixes) inside the
+namespace, which the CI job container has (``ASI_NETNS_DIRECT=1``); the
+plain ``run-in-netns.sh`` container does not.
 The namespace is also the safe choice on a host whose LAN is already
 ``192.168.10.0/24``. Outside a namespace the script still uses a ``tap0``
 already configured on the host, or ``unshare -rn``. CI runs it in the Zephyr
@@ -187,11 +194,11 @@ DDS loopback
 .. code-block:: console
 
   $ cd actuation_module
-  $ nros run dds_loopback_test_bringup:fvp-aemv8r-smp --expect "DDS loopback test passed" --timeout 200
+  $ nros run dds_loopback_test_bringup:dds-loopback-fvp --expect "DDS loopback test passed" --timeout 200
 
-Runs ``actuation_module/test/dds_loopback_test.cpp`` as an image of its own
-(``src/test_bringup/dds_loopback_test``), on the same boards as the unit
-test. ``dds_loopback_test_bringup:fvp-aemv8r-smp-stats`` adds the thread
+Runs ``actuation_module/src/asi_tests/asi_dds_loopback_test/src/dds_loopback_test.cpp`` as an image of its own
+(``src/dds_loopback_test_bringup``), on the same boards as the unit
+test. ``dds_loopback_test_bringup:dds-loopback-fvp-stats`` adds the thread
 runtime statistics; the FVP lane runs it with ``--settle`` so the console
 holds the whole thread-analyzer report for its stack check.
 ``./build.sh --dds-loopback-test`` still builds it as a Zephyr test program,

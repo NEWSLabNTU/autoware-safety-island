@@ -16,21 +16,19 @@ source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 
 cd "${ROOT_DIR}"
 
-echo "Phase 0 - nano-ros provisioning (release CLI, FreeRTOS kernel)"
+echo "Phase 0 - nano-ros provisioning (CLI, the boards' toolchains and sources)"
 nros_cli_select
-( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source freertos-kernel )
-nros_release_sources zenoh-pico mbedtls
-# Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
-# configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
-# workspace root so actuation_module/nros-sdk.lock governs the version.
-( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup --tool corrosion )
+# The FreeRTOS kernel, Cyclone DDS and corrosion (the CMake road's Rust
+# bridge, nano-ros RFC-0104 D10) for the images; zenoh for the test entries'
+# census host. See nros_provision in ci-helpers.sh.
+nros_provision freertos-posix:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
-# install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
+# install (AMENT_PREFIX_PATH). nano-ros reads no NROS_REPO_DIR: the CLI the
+# build runs names its own nano-ros (the release SDK, or modules/nros for a
+# source CLI), and nros_provision above fetches that SDK's sources.
 source_ament_env
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${NROS}"
 
 echo "Phase 1 - FreeRTOS POSIX (nano-ros) controller build"
 build_log="$(mktemp)"
@@ -125,25 +123,25 @@ done
       --forbid "Actuation Safety Island is Live" )
 echo "CYCLONEDDS_URI interface selection OK"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup), on the same board. Their entry is the program's own
-# package; nros run takes its executable from the build (nano-ros issue 2752).
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup), on the same board; nano-ros
+# generates each image's entry, as for the controller.
 echo "Phase 2c - unit test (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build unit_test_bringup:freertos-posix && \
-    "${NROS_CLI}" run unit_test_bringup:freertos-posix --timeout 60 \
+    "${NROS_CLI}" build unit_test_bringup:unit-test-posix && \
+    "${NROS_CLI}" run unit_test_bringup:unit-test-posix --timeout 60 \
       --expect "=== All Tests Passed ===" )
 
 echo "Phase 2d - DDS loopback test (nros run)"
 ( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" build dds_loopback_test_bringup:freertos-posix && \
-    "${NROS_CLI}" run dds_loopback_test_bringup:freertos-posix --timeout 60 \
+    "${NROS_CLI}" build dds_loopback_test_bringup:dds-loopback-posix && \
+    "${NROS_CLI}" run dds_loopback_test_bringup:dds-loopback-posix --timeout 60 \
       --expect "Starting DDS loopback test" \
       --expect "STEERING REPORT" \
       --expect "DDS loopback test passed" )
 
 echo "Phase 3 - supervision / policy host unit tests (dependency-free)"
-cmake -S "${ROOT_DIR}/actuation_module/test/host" -B "${ROOT_DIR}/build/freertos-posix-host-tests"
+cmake -S "${ROOT_DIR}/actuation_module/src/controller_pkg/test" -B "${ROOT_DIR}/build/freertos-posix-host-tests"
 cmake --build "${ROOT_DIR}/build/freertos-posix-host-tests"
 ctest --test-dir "${ROOT_DIR}/build/freertos-posix-host-tests" --output-on-failure
 echo "host unit tests OK"
@@ -155,10 +153,6 @@ echo "CAN bridge checks OK"
 
 echo "Phase 6 - Bridge contract (bridge-config.yaml vs topics.rst, cyclonedds-domain2.xml)"
 python3 "${ROOT_DIR}/.github/scripts/check-bridge-contract.py"
-
-echo "Phase 7 - CAN UDP tunnel pack/unpack"
-python3 "${ROOT_DIR}/demo/can_tunnel_bridge/test_datagram.py"
-echo "CAN UDP datagram tests OK"
 
 # The rosbag replay (upstream AWF #77, ported to the nano-ros image): the
 # recorded follower inputs go into the Phase 1 controller over DDS, its

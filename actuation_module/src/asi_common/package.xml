@@ -8,9 +8,8 @@
   <name>asi_common</name>
   <version>0.1.0</version>
   <description>
-    The Safety Island's platform layer: logger, clock, CAN, network and
-    threading interfaces with their Zephyr and FreeRTOS implementations, the
-    newlib pthread shim for arm-none-eabi. No node.
+    The Safety Island's platform layer: logger, clock, CAN and network interfaces
+    with their Zephyr and FreeRTOS implementations. No node.
   </description>
   <maintainer email="cshih@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
   <license>Apache-2.0</license>

@@ -31,7 +31,8 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
   nros-sdk.lock              SDK tool versions (`nros setup`)
   src/
     controller_pkg/          The controller component (rclcpp API) + the vendored
-                             autoware_trajectory_follower_node (the node class)
+                             autoware_trajectory_follower_node (the node class);
+                             test/ = dependency-free host tests + the vcan sender
     visionpilot_msgs/, safety_island_msgs/  Supervision message packages
     controller_bringup/      system.toml (images, sched tasks, knob rows) + launch
                              file + contract; zephyr/ = the Zephyr images'
@@ -43,12 +44,16 @@ actuation_module/            nano-ros workspace root (`nros configure .`)
     eigen/                   The island's Eigen 3.4.0 headers (psincos patch for
                              arm-none-eabi applied); find_package(Eigen3) finds it
     asi_common/              Platform layer: include/{common,platform}, message
-                             umbrella, support sources, pthread shim;
+                             umbrella, support sources;
                              a Zephyr module for the application's Kconfig
                              symbols (zephyr/module.yml, zephyr/Kconfig)
-  test/                      Test programs; test/zephyr_app = their west
-                             application (no bringup, own confs);
-                             test/host = dependency-free host tests
+    asi_tests/               The test programs, one nano-ros component package
+                             each (found through nros.toml package_paths)
+    <program>_bringup/       One bringup per test program: system.toml +
+                             launch file + contract (unit_test, dds_loopback_test,
+                             can_output_test, dds_pub_test, dds_sub_test)
+  test/                      Integration scripts (vcan, tap tunnel, re-sync)
+                             and the rosbag replay data
 build.sh                     Top-level build driver
 scripts/                     Provisioning, demo runners, trace tools
 demo/                        Docker Compose demo (Autoware 2.0.0 + bridge)
@@ -71,25 +76,25 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
 - The nros CLI is the released nano-ros that
   `actuation_module/nros-toolchain.toml` pins (installed into `~/.nros` on
   first use, `scripts/nros-cli.sh`); `modules/nros` and `west.yml` pin the
-  same release's tag commit; any other checkout is refused. Unreleased
-  nano-ros is pinned as a dated nightly (`version = "nightly-<date>"`,
-  branch `nano-ros-next`), never built from source.
+  same release's tag commit. `--dev-cli` / `NROS_DEV_CLI=1` builds the CLI
+  from `modules/nros` instead, for unreleased nano-ros (branch
+  `nano-ros-next`).
 - `./build.sh --platform zephyr-fvp|zephyr-s32z|freertos-posix|freertos-an536|freertos-s32z2 -d <dir>`
   runs `nros build <image>` (images in controller_bringup/system.toml; on
   the FVP `--network tap`, `--trace-stats`, `--trace`, `--trace-ring` pick
   the `fvp-tap*` / `*-stats` / `*-trace*` image). Sizing is knob rows in
   system.toml, never exported variables (an exported one wins over a row).
 - The unit and DDS loopback tests are images on every board:
-  `nros run unit_test_bringup:<board> --expect ... --forbid ...` (and
-  `dds_loopback_test_bringup:<board>`, its `fvp-aemv8r-smp-stats` image,
-  and the FVP-only `can_output_test_bringup:fvp-aemv8r-smp`;
-  src/test_bringup; on Zephyr the entry is
-  src/asi_tests/asi_<program>_zephyr, a west application, whose
-  `nano_ros_add_executable` states no DEPLOY).
-- `./build.sh --dds-publisher | --dds-subscriber | --can-output-test |
-  --dds-loopback-test` build one Zephyr test program with `west build` of
-  test/zephyr_app (the controller images' fragments plus its own); use one
-  `-d` per program.
+  `nros run unit_test_bringup:unit-test-<posix|an536|fvp> --expect ...`
+  (and `dds_loopback_test_bringup:dds-loopback-<...>`, its
+  `dds-loopback-fvp-stats` image, and the FVP-only
+  `can_output_test_bringup:can-output-fvp`). Each test is a component, so
+  nano-ros generates every entry; image ids are unique across the workspace,
+  and each bringup has a `<prefix>-linux` host image for the census.
+- `./build.sh --unit-test | --dds-publisher | --dds-subscriber |
+  --can-output-test | --dds-loopback-test` on the FVP build one test
+  program's image (`nros build <program>_bringup:<prefix>-fvp[-tap|-stats]`,
+  by --network / --trace-stats); use one `-d` per program.
 - CI lanes run locally as `.github/scripts/run-freertos-posix-ci.sh`,
   `run-freertos-an536-ci.sh` and `run-zephyr-fvp-ci.sh` from the repo root
   (plus the network tests below).
@@ -105,7 +110,7 @@ zephyr/                      Zephyr v3.7.0 - do NOT edit
   both in its job containers (`ASI_NETNS_DIRECT=1`, NET_ADMIN in the job's
   options). Never `--privileged`, never host network with NET_ADMIN, never a
   tap or vcan on the host.
-- Host tests: `cmake -S actuation_module/test/host -B build/host-tests`.
+- Host tests: `cmake -S actuation_module/src/controller_pkg/test -B build/host-tests`.
 - Docs: `python3 -m pip install -r documentation/requirements.txt`, then
   `sphinx-build -b html documentation documentation/_build/html`.
 - On the fork, CI runs on non-main branches only by

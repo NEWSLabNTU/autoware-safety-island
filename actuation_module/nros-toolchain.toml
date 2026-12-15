@@ -1,8 +1,8 @@
-# The nano-ros release this island builds with: 0.6.0-nros12 (tag
-# nros-0.6.0-nros12 = 934784fa41). scripts/nros-cli.sh installs that
-# release's prebuilt CLI into $NROS_HOME with the release's install.sh
-# --version, and refuses a modules/nros that is not the tag's commit.
-# modules/nros and actuation_module/west.yml name the same commit
-# (LOCKSTEP): a pin move changes all three together.
+# Branch nano-ros-next: the dated nano-ros nightly whose tag
+# (nros-nightly-2026-12-15 = f432ad83ad) is modules/nros, so
+# scripts/nros-cli.sh takes the prebuilt CLI, installed with that commit's
+# install.sh --version. Never the rolling `nros-nightly`: its assets are
+# replaced every night. Nightlies are deleted after about 30 days; past
+# that, build the source CLI (NROS_DEV_CLI=1) or move the pin.
 [toolchain]
-version = "0.6.0-nros12"
+version = "nightly-2026-12-15"

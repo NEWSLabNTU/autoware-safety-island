@@ -35,8 +35,10 @@ source_ament_env
 #   * the host `nros` CLI is on PATH (nros_cli_select, Phase 0), since the
 #     Zephyr module resolves the codegen tool from _NANO_ROS_CODEGEN_TOOL, then
 #     $NROS_CLI, then PATH.
+#   * no NROS_REPO_DIR: nano-ros reads none. The release CLI builds against
+#     its own SDK as the Zephyr module, never modules/nros, so that SDK's
+#     sources come from nros_provision (Phase 0), not this checkout.
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
 mkdir -p "${LOG_DIR}"
 
@@ -148,19 +150,26 @@ ci_cleanup()
 }
 trap ci_cleanup EXIT INT TERM
 
-# Phase 0 - the release CLI (it ships nros-launch-resolve, which
-# `nros codegen entry` shells to resolve the bringup's SystemModel).
-echo "Phase 0 - nano-ros CLI"
+# Phase 0 - the launch resolver, which build.sh's bootstrap hook does NOT build.
+#
+# `nros codegen entry` resolves the bringup's SystemModel by shelling
+# `nros-launch-resolve`, and stops the cmake configure when it is absent:
+#
+#   resolve SystemModel for .../config/system_model.yaml: cannot resolve the
+#   SystemModel: `nros-launch-resolve` not found
+#
+# The FreeRTOS lanes have always built it in their own Phase 0; this lane
+# reached the same code only once its earlier failures were cleared.
+echo "Phase 0 - nano-ros CLI and launch resolver"
 NROS="${ROOT_DIR}/modules/nros"
 # The CLI is needed here first for the corrosion provisioning, which the
 # `nros configure` metadata probe uses; build.sh selects the same one.
 nros_cli_select
-nros_release_sources cyclonedds-src zenoh-pico mbedtls
-# Corrosion (the CMake road's Rust bridge) comes from the SDK store and a
-# configure no longer fetches it (nano-ros RFC-0104 D10). Provisioned from the
-# workspace root so actuation_module/nros-sdk.lock governs the version.
-( cd "${ROOT_DIR}/actuation_module" && \
-    "${NROS_CLI}" setup --tool corrosion )
+# The Zephyr module's Cyclone DDS source (the pinned fork, Zephyr patches
+# included) and corrosion (the CMake road's Rust bridge, nano-ros RFC-0104 D10)
+# for the images; zenoh for the test entries' census host. See nros_provision
+# in ci-helpers.sh.
+nros_provision fvp-aemv8r-smp:cyclonedds linux:cyclonedds linux:zenoh
 
 # nano-ros's Zephyr 3.7 patch set, applied to this west workspace (zephyr/ and
 # modules/lang/rust). Since nano-ros 0a4cfcc063 a Rust image refuses to
@@ -215,28 +224,28 @@ nros_fvp run controller_bringup:fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "nros: sched task priority set sched_task=\`control\` prio=9" \
     --forbid "${FATAL}" --settle "${SETTLE_SECONDS}" | tee "${LOG_DIR}/controller.log"
 
-# The test programs (actuation_module/test), each an image of its own
-# (src/test_bringup) whose entry is a Zephyr west application over the same
-# source the FreeRTOS images build (src/asi_tests/asi_<program>_zephyr).
-echo "Phase 2 - Zephyr FVP unit test image (nros run unit_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build unit_test_bringup:fvp-aemv8r-smp
-nros_fvp run unit_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+# The test programs, each a nano-ros component (src/asi_tests) launched by
+# a bringup of its own (src/<program>_bringup); the same components the
+# FreeRTOS images run, with a generated Zephyr entry.
+echo "Phase 2 - Zephyr FVP unit test image (nros run unit_test_bringup:unit-test-fvp)"
+nros_fvp build unit_test_bringup:unit-test-fvp
+nros_fvp run unit_test_bringup:unit-test-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "=== All Tests Passed ===" \
     --forbid "${FATAL}" | tee "${LOG_DIR}/unit_test.log"
 
-echo "Phase 3 - Zephyr FVP DDS loopback test image (nros run dds_loopback_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build dds_loopback_test_bringup:fvp-aemv8r-smp
-nros_fvp run dds_loopback_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+echo "Phase 3 - Zephyr FVP DDS loopback test image (nros run dds_loopback_test_bringup:dds-loopback-fvp)"
+nros_fvp build dds_loopback_test_bringup:dds-loopback-fvp
+nros_fvp run dds_loopback_test_bringup:dds-loopback-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "Starting DDS loopback test" \
     --expect "STEERING REPORT" \
     --expect "DDS loopback test passed" \
     --forbid "${FATAL}" | tee "${LOG_DIR}/dds_loopback.log"
 
 # The CAN output test on the CAN loopback device: a Zephyr-only image
-# (src/test_bringup/can_output_test).
-echo "Phase 4 - Zephyr FVP CAN output test image (nros run can_output_test_bringup:fvp-aemv8r-smp)"
-nros_fvp build can_output_test_bringup:fvp-aemv8r-smp
-nros_fvp run can_output_test_bringup:fvp-aemv8r-smp --timeout "${FVP_TIMEOUT_SECONDS}" \
+# (src/can_output_test_bringup).
+echo "Phase 4 - Zephyr FVP CAN output test image (nros run can_output_test_bringup:can-output-fvp)"
+nros_fvp build can_output_test_bringup:can-output-fvp
+nros_fvp run can_output_test_bringup:can-output-fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "CAN output tests passed" \
     --forbid "${FATAL}" --settle "${SETTLE_SECONDS}" | tee "${LOG_DIR}/can.log"
 
@@ -244,16 +253,25 @@ echo "Phase 5 - Zephyr FVP TAP network build smoke"
 "${ROOT_DIR}/build.sh" --platform zephyr-fvp --network tap -d "${ROOT_DIR}/build/zephyr-fvp-tap"
 test -f "${ROOT_DIR}/build/zephyr-fvp-tap/zephyr/zephyr.elf"
 
+# The DDS publisher and subscriber programs pair with a host peer, so the lane
+# only builds them, through build.sh's test flags (their images,
+# src/dds_{pub,sub}_test_bringup).
+echo "Phase 5b - Zephyr FVP DDS publisher and subscriber build smoke"
+"${ROOT_DIR}/build.sh" --platform zephyr-fvp --dds-publisher -d "${ROOT_DIR}/build/zephyr-fvp-dds-pub"
+test -f "${ROOT_DIR}/build/zephyr-fvp-dds-pub/zephyr/zephyr.elf"
+"${ROOT_DIR}/build.sh" --platform zephyr-fvp --dds-subscriber -d "${ROOT_DIR}/build/zephyr-fvp-dds-sub"
+test -f "${ROOT_DIR}/build/zephyr-fvp-dds-sub/zephyr/zephyr.elf"
+
 echo "Phase 6 - Zephyr FVP scheduling statistics (rt-eval Layer 1)"
 # Kept separate from phase 3 rather than folded into it: if the statistics
 # layer regresses, that should not be indistinguishable from a DDS-path
 # regression. See documentation/design/rt_evaluation_zephyr.rst. The image is
 # the loopback test with the thread-analyzer fragment
-# (dds_loopback_test_bringup:fvp-aemv8r-smp-stats). The workload must still
+# (dds_loopback_test_bringup:dds-loopback-fvp-stats). The workload must still
 # pass with the statistics enabled, and the run settles after the last
 # --expect line so the console holds the whole report for the stack check.
-nros_fvp build dds_loopback_test_bringup:fvp-aemv8r-smp-stats
-nros_fvp run dds_loopback_test_bringup:fvp-aemv8r-smp-stats --timeout "${FVP_TIMEOUT_SECONDS}" \
+nros_fvp build dds_loopback_test_bringup:dds-loopback-fvp-stats
+nros_fvp run dds_loopback_test_bringup:dds-loopback-fvp-stats --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "DDS loopback test passed" \
     --expect "Thread analyze:" \
     --expect "Total CPU cycles used" \

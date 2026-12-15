@@ -45,7 +45,7 @@
 #   scripts/run-in-netns.sh --vcan --root -- \
 #     actuation_module/test/run-vcan-roundtrip.sh build/freertos-posix-can/can_vcan_sender
 #   scripts/run-in-netns.sh --vcan --tap -- \
-#     actuation_module/test/run-fvp-tap-tunnel.sh build/zephyr-fvp-tap-can
+#     actuation_module/test/run-fvp-tap-tunnel.sh
 
 set -euo pipefail
 
@@ -56,7 +56,7 @@ entry_args=()
 sys_nice=0
 ro_mounts=()
 env_names=(ARMFVP_BIN_PATH ARMFVP_EXTRA_FLAGS FVP_TAP_INTERFACE
-  FVP_TAP_TIMEOUT_SECONDS FVP_TAP_LOG_DIR VCAN_IFACE UDP_TUNNEL_BIND UDP_TUNNEL_PORT
+  FVP_TAP_TIMEOUT_SECONDS FVP_TAP_LOG_DIR VCAN_IFACE
   GITHUB_ACTIONS)
 while [ $# -gt 0 ]; do
   case "$1" in

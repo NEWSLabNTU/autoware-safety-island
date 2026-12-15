@@ -13,31 +13,29 @@
 
 set -euo pipefail
 
-# nros_cli_select: the release actuation_module/nros-toolchain.toml pins
-# (modules/nros must be its tag's commit). Each lane calls it in its Phase 0.
+# nros_cli_select: the release actuation_module/nros-toolchain.toml pins, or
+# modules/nros's CLI when modules/nros is not that release's tag (the log
+# says which; a dated nightly is a release too). Each lane calls it in its
+# Phase 0.
 # shellcheck source=../../scripts/nros-cli.sh
 source "${ROOT_DIR}/scripts/nros-cli.sh"
 
-# nros_release_sources <source>...: provision checkout sources the installed
-# nano-ros tree of the release CLI does not carry, from the SDK store.
-# Idempotent. Two are needed:
-#
-#   zenoh-pico, mbedtls  the census of an owned entry (unit and loopback
-#                        tests) is a host build that links the zenoh backend
-#                        whatever the image's RMW; without them the installed
-#                        tree panics "zenoh-pico source not provisioned"
-#   cyclonedds-src       the Zephyr module's Cyclone DDS (the pinned fork,
-#                        Zephyr patches included); build.sh's zephyr_env
-#                        provisions it, the lanes that run `nros build` alone
-#                        must too
-#
-# nano-ros issue 3154: from nros13 `nros setup` provisions these itself
-# (3109); drop this step then, once a fresh install builds without it.
-nros_release_sources() {
-  local src
-  for src in "$@"; do
-    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source "${src}" ) || {
-      echo "nros setup --source ${src} failed; see its output above." >&2
+# nros_provision <board>:<rmw>...: provision what each named (board, RMW)
+# pair needs -- toolchains, emulator, SDK tools and sources -- from the SDK
+# store, with `nros setup <board> --rmw <rmw>`, run from actuation_module/ so
+# the committed nros-sdk.lock governs the versions. Each lane names the pairs
+# of the images it builds (system.toml `[image.*] board`, all Cyclone DDS),
+# plus `linux:zenoh` where it builds an owned test entry: that entry's census
+# is a host build that links the root default RMW, zenoh, whatever the
+# image's (nano-ros issue 3109; `nros setup --workspace` adds the same pair,
+# but plans every image's board, every emulator and SDK in every lane).
+# One call per pair keeps a failure naming the board.
+nros_provision() {
+  local pair
+  for pair in "$@"; do
+    ( cd "${ROOT_DIR}/actuation_module" && \
+        "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" "${pair%%:*}" --rmw "${pair##*:}" ) || {
+      echo "nros setup ${pair%%:*} --rmw ${pair##*:} failed; see its output above." >&2
       return 1
     }
   done

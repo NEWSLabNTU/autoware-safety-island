@@ -47,7 +47,7 @@ class PidLongitudinalController : public trajectory_follower::LongitudinalContro
 {
 public:
   /// \param node Reference to the node used only for the component and parameter initialization.
-  explicit PidLongitudinalController(AsiNode & node);
+  explicit PidLongitudinalController(rclcpp::Node & node);
 
 private:
   rclcpp::Logger logger_;

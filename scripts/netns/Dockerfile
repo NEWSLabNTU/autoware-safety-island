@@ -6,7 +6,7 @@
 # Ubuntu 22.04, the host release the binaries are built on (same glibc).
 #
 #   iproute2     ip link / ip tuntap / ip addr for vcan0 and tap0
-#   python3      the CAN decoder, the UDP tunnel gateway and the test drivers
+#   python3      the CAN decoder and the test drivers
 #   can-utils    cansend / candump for checking a bus by hand
 #   libatomic1   the FVP model links it from the system
 #   util-linux   setpriv, to run a test as the calling user after setup

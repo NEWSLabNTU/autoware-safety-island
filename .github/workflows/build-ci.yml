@@ -113,6 +113,9 @@ jobs:
         run: |
           set -euo pipefail
           git -C modules/nros submodule update --init --recursive third-party/dds/cyclonedds
+          # nros-launch-resolve's parser crates live in this nested submodule;
+          # the two FreeRTOS jobs already init it for the same reason.
+          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # The Zephyr lane cross-compiles the nano-ros runtime for the FVP's
       # AArch64 core; bootstrap-asi.sh adds this target for exactly this reason.
@@ -132,7 +135,8 @@ jobs:
         run: .github/scripts/run-zephyr-fvp-ci.sh
 
       # phase-15 P7/P10: the CAN output test on the tap network, its frames
-      # over the FVP UDP tunnel to the host gateway and onto vcan0.
+      # over nano-ros's udp frame-driver backend to `nros dev can-gateway`
+      # and onto vcan0.
       - name: Run Zephyr FVP tap tunnel (tap0 + vcan0 in the job's netns)
         shell: bash
         env:
@@ -184,12 +188,13 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       # Phase-4 W5.a — the lane builds against the nano-ros submodule (the
-      # vendored cyclonedds/zephyr trees are not used here). The prebuilt CLI
-      # needs none of its nested submodules.
+      # vendored cyclonedds/zephyr trees are not used here). The CLI's
+      # play_launch dep is the only nested submodule needed.
       - name: Initialize build submodules
         shell: bash
         run: |
           git submodule update --init modules/nros
+          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The
@@ -211,22 +216,24 @@ jobs:
           fi
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Restore cargo cache
+      - name: Restore nros CLI + cargo cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-          key: cargo-freertos-${{ runner.arch }}-${{ hashFiles('actuation_module/west.yml') }}
-          restore-keys: cargo-freertos-${{ runner.arch }}-
+            modules/nros/packages/cli/target
+            modules/nros/packages/cli/nros-launch-resolve/target
+            modules/nros/packages/runners/target
+          key: nros-cli-freertos-${{ runner.arch }}-${{ hashFiles('actuation_module/west.yml') }}
+          restore-keys: nros-cli-freertos-${{ runner.arch }}-
 
       - name: Run FreeRTOS POSIX validation
         shell: bash
         run: .github/scripts/run-freertos-posix-ci.sh
 
       # phase-15 P7: the CAN output encoder through nano-ros's SocketCAN
-      # backend on vcan0 (classic + CAN-FD + the low-MTU fail-closed check),
-      # and the UDP tunnel gateway onto vcan0.
+      # backend on vcan0 (classic + CAN-FD + the low-MTU fail-closed check).
       - name: Run SocketCAN vcan roundtrip (vcan0 in the job's netns)
         shell: bash
         env:
@@ -269,6 +276,7 @@ jobs:
         shell: bash
         run: |
           git submodule update --init modules/nros
+          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The
@@ -306,13 +314,16 @@ jobs:
 
       # The SDK store is cached too: re-downloading QEMU 11 and a 13.2 cross
       # toolchain on every run is the slowest part of this job by far.
-      - name: Restore cargo + SDK cache
+      - name: Restore nros CLI + cargo + SDK cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             ~/.nros/sdk
+            modules/nros/packages/cli/target
+            modules/nros/packages/cli/nros-launch-resolve/target
+            modules/nros/packages/runners/target
           key: nros-an536-${{ hashFiles('actuation_module/west.yml') }}
           restore-keys: nros-an536-
 

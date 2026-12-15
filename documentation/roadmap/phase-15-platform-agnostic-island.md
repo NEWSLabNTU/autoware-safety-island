@@ -5,9 +5,9 @@ workarounds waiting on nano-ros; P12 done: the default build runs the
 released nano-ros 0.6.0-nros11. The work that needs nano-ros past nros11 (a
 main pin, the parameter workarounds' removal, P4) waits on branch
 `nano-ros-next` for nros12. nano-ros gaps filed as issues 4005-4018.
-On branch `nano-ros-next` nano-ros is pinned at main 0e4afce2fa (2026-11-27,
-the nros12 release-lane commit)
-and the CLI is built from source; there P4, P5 and P7 are done too, P6 for
+On branch `nano-ros-next` nano-ros is pinned at main 650d92fbb0 (2026-12-06,
+the dated nightly `nros-nightly-2026-12-06`) and the CLI is that nightly's
+prebuilt one (`nros-toolchain.toml` pins `nightly-2026-12-06`); there P4, P5 and P7 are done too, P6 for
 the FVP images, P8, P10 but one console check (every lane runs the
 controller and the unit and loopback tests on `nros run --expect`; the vcan
 roundtrip and the FVP tap tunnel run in CI in a network namespace of their
@@ -38,7 +38,20 @@ nano-ros-next (pin 52fcb58126)"). Pin 0e4afce2fa drops the last hand grep
 of a lane's own run and asi_common's stale `PLATFORM_*` note; the FreeRTOS
 test entries' `asi_common` fallback stays, because the census closure that
 nano-ros issue 2899 added misses it (see "Dropped on nano-ros-next (pin
-0e4afce2fa, I50 and P10)" and "(pin 0e4afce2fa)").
+0e4afce2fa, I50 and P10)" and "(pin 0e4afce2fa)"). Pin 3106e89f96 drops
+the source-built CLI on `nano-ros-next` (see "Pin on nano-ros-next") and
+controller_pkg's Zephyr `app` re-link; every other workaround was checked
+against it and stays: the FreeRTOS test entries' `asi_common` fallback
+(issue 2899's closure still misses `src/asi_tests/`) and the P3
+`declare_parameter()` defaults (issue 2901's fix was reverted for nros12)
+(see "Dropped on nano-ros-next (pin 3106e89f96)"). Pin f9328488ab drops
+the FreeRTOS test entries' `asi_common` fallback: the census closure of a
+nested entry now scans the whole workspace `src/` (nano-ros issue 3011,
+#5487). The P3 `declare_parameter()` defaults are the last nano-ros
+workaround the branch carries (see "Dropped on nano-ros-next (pin
+f9328488ab)"). Pin 650d92fbb0 drops them: nano-ros issue 2901's per-key
+seeding (#5571) is in it, so `nano-ros-next` carries no nano-ros
+workaround (see "Dropped on nano-ros-next (pin 650d92fbb0)").
 
 Goal: leave the island with application code only. What still ties it to
 a platform after phase 14 moves to nano-ros (rclcpp API, platform, board
@@ -98,7 +111,61 @@ Related, not ours: 3761 (CAN FD E2E profile and a FlexCAN helper).
 
 ## Pin on nano-ros-next
 
-nano-ros main 0e4afce2fa (2026-11-27), 46 commits over 52fcb58126. It adds
+nano-ros main 650d92fbb0 (2026-12-06), published as the dated nightly
+`nros-nightly-2026-12-06`: 82 commits past f9328488ab. It adds issue 2901's
+per-key launch-seed probe (#5571, which re-lands #5039 after issue 3020's
+`has_parameter()` fix #5546) and the census host's fixed parameter store
+(#5569: d42552e859 had left it at the 32-slot fallback, which failed every
+lane of witness run 47532397506). The s32z270 west fragment is unchanged.
+
+Before that, nano-ros main f9328488ab (2026-12-05), published as the dated nightly
+`nros-nightly-2026-12-05`: 176 commits past 3106e89f96. It adds issue 3011
+(#5487: a nested entry's census and probe scan the whole workspace `src/`),
+#3109/#3110 (an installed SDK provisions the census host), issue 2957 (the
+configure hands its host the resolved board descriptor), #3111 (a run can
+report ready and keep the target running), issue 2978 (xrce-agent
+2.4.3-nros2) and the freertos-posix tick catching up with host time under
+load. The s32z270 west fragment is unchanged.
+
+Before that, nano-ros main 3106e89f96 (2026-12-04), published as the dated
+nightly `nros-nightly-2026-12-03`: 241 commits past the nros12 cut
+7b81934ce6. The branch went through a73e626748 (re-cut 4), c9cf98690d (re-cut 6) and
+af5d49be0f (release/nros12 head) since 0e4afce2fa; af5d49be0f is not an
+ancestor of this pin, but its four picks (#5244, #5273, #5295, #5316)
+have their main originals here. It adds phase-581 W9-W12 (hand-written
+`zephyr/Kconfig` settings become registry rows; `nros-env` reads the
+run-time rows), phase-593 (an unstated heap is refused), issue 2956 (zenoh
+on-demand puts), the E2E validator re-baseline on a restarted publisher,
+#2726 (the CLI decides image-crate bundling) and the nightly channel. Every
+`CONFIG_NROS_*` symbol the island sets still exists. The s32z270 west
+fragment is unchanged. Also on the branch since 0e4afce2fa: the FVP
+re-sync check reports its boot window instead of grading it, the CI apt
+fix, and the CAN output tunnel test as an nros image booted by `nros run`.
+
+The CLI is the nightly's prebuilt one, not built from source:
+`actuation_module/nros-toolchain.toml` pins `version =
+"nightly-2026-12-05"`, the tag is `modules/nros`'s commit, so
+`nros_cli_select` takes the release road and installs it with the pinned
+commit's `install.sh --version nightly-2026-12-05` (sha256-checked) into
+`$NROS_HOME/sdk/nros/nightly-2026-12-05` (since pin 3106e89f96, then with
+`nightly-2026-12-03`). Never the rolling `nros-nightly`
+tag, whose assets change every night; nightlies are deleted after about 30
+days, after which the pin must move or build the source CLI
+(`NROS_DEV_CLI=1`). What this drops: the source build of the CLI, the
+launch resolver and the runner packages in every lane. What it costs: an
+installed nano-ros tree carries no checkout sources, so each lane provisions
+them from the SDK store. Since aee830d that is `nros_provision`
+(ci-helpers.sh): `nros setup <board> --rmw cyclonedds` for the boards its
+images name (toolchains, emulator, FreeRTOS kernel, lwIP, the Zephyr
+module's Cyclone DDS source, corrosion) plus `nros setup linux --rmw zenoh`
+for the census host of the test images, which links the zenoh backend
+whatever the image's RMW (nano-ros issue 3109). It replaced
+`nros_release_sources` (per-source `nros setup --source`). Not `nros setup
+--workspace`: it plans every image's board, emulator and SDK in every lane
+(a scoped `--image` is nano-ros intake, low priority). CI run 47298246219
+is green on all three lanes; aee830d's is 47500986362.
+
+Before that, nano-ros main 0e4afce2fa (2026-11-27), 46 commits over 52fcb58126. It adds
 PR 4941 (issue 2950: a one-attempt or forever zenoh open bounds its TCP
 connect), PR 4943 (issue 2994: a TCP connect a signal interrupted is
 finished; nros12 B46), PR 4947 (issue 2992: a launch seed is parsed into
@@ -483,12 +550,14 @@ refusal: every double is a float literal, every integer an integer.
   (fetching that one tag when a narrow clone lacks it). Here the two differ,
   so it builds the CLI and the launch resolver from `modules/nros` and logs
   `nros-cli: modules/nros is <sha>, not release nros-<v> (<tag sha>):
-  building the source CLI`. No flag is needed: `./build.sh` and every CI lane
-  take the source path on this branch, and the release path on `nano-ros`,
-  where the submodule is the tag. `NROS_DEV_CLI=1` forces source,
-  `NROS_DEV_CLI=0` forces release (and refuses this checkout).
-- `nros-toolchain.toml` keeps `0.6.0-nros11`: it is only the comparison point
-  until nros12; the submodule and `west.yml` move together (LOCKSTEP).
+  building the source CLI`. Since pin 3106e89f96 the two agree here too:
+  `nros-toolchain.toml` pins the dated nightly (now `nightly-2026-12-05`),
+  whose tag (`nros-nightly-2026-12-05`) is the submodule's commit, so this branch
+  takes the release path (the prebuilt nightly), as `nano-ros` does with
+  `0.6.0-nros11`. `NROS_DEV_CLI=1` forces source, `NROS_DEV_CLI=0` forces
+  release. A pin that is no nightly's tag goes back to the source path.
+- The submodule, `west.yml` and `nros-toolchain.toml` move together
+  (LOCKSTEP).
 - After a pin bump: `git -C modules/nros submodule update --init
   packages/cli/third-party/play_launch`, then `just setup-launch-resolve` in
   `modules/nros` (or let the source path's own cargo build do it).
@@ -777,6 +846,141 @@ Each fix is in the pin (`git merge-base --is-ancestor`). CI run 45769783165
   (`nros-stack-floor.py`, Python `RecursionError` in the walk's worker pool);
   the same build dir rebuilt clean, check included. Every fresh zephyr-s32z
   build since has done the same (see pin 1a638e9958).
+
+### Dropped on nano-ros-next (pin 650d92fbb0)
+
+Checked against nano-ros main 650d92fbb0 with the prebuilt CLI
+`nightly-2026-12-06`, no `nros-sdk.lock` change. CI run 47610756666
+(bb89176) green on all three lanes: POSIX job 145959667597 ("parameters:
+149 declared, 149 seeded, 6 param files"; rosbag replay 0.0067 rad), AN536
+145959667460, FVP 145959667662; every lane's controller boots "domain 2
+(baked)", and the census host counts 189 parameters for linux_entry. The
+pin alone (2a52ac6, run 47610415843) was green on POSIX and AN536; its FVP
+tap tunnel failed the SNTP re-sync check ("a stamp carried the old offset
+outside the step window"), green on rerun. The check's own fault, fixed
+after: scripts/sntp-server.py logged its step in the same millisecond as
+its last 0-offset answer (...684.737), run-fvp-tap-resync.sh took that
+answer for the first post-step one (`a >= step_at`) and closed the step
+window at +2.0 s, before the real first post-step answer (+2.17 s; nano-ros
+applied it 0.02 s later). The checker now tells the answers apart by the
+offset each answer line names; on that run's artifacts it reports the
+first post-step answer at +2.17 s and passes.
+
+- bb89176, the P3 `declare_parameter()` defaults: 143 calls (142 names) in
+  `mpc_lateral_controller.cpp` (54), `pid_longitudinal_controller.cpp`
+  (60), `vehicle_info_utils.cpp` (10) and `controller_node.cpp` (19) now
+  state no default, as upstream Autoware's do; the values live only in
+  `controller_bringup/config/` and the launch args. The other declarations
+  of the 149 had none already (the `has_parameter() ? get : declare`
+  idiom for `ego_nearest_*`). Issue 2901's per-key seeding seeds every key
+  the two `/controller` models agree on; the three that differ
+  (`wheel_base`, `max_pitch_rad`, `min_pitch_rad`) are launch args of each
+  model. Upstream ASI main keeps its C++ defaults in `src/autoware/`, so a
+  merge of upstream main conflicts on those lines: keep ours.
+- Census: 187 -> 189 parameters for linux_entry since f9328488ab (witness
+  run 47561052601). The two added rows are `ego_nearest_dist_threshold` and
+  `ego_nearest_yaw_threshold`: on f9328488ab `has_parameter()` answered
+  true for their undeclared launch seeds, so nothing declared them; after
+  issue 3020's fix (#5546) the first caller does (dump runs 47566617280 and
+  47566614771).
+
+### Dropped on nano-ros-next (pin f9328488ab)
+
+Checked against nano-ros main f9328488ab with the prebuilt CLI
+`nightly-2026-12-05`. CI run 47494394004 (d12ccdb) green on all three lanes:
+FreeRTOS POSIX 18 min, FreeRTOS AN536 15 min, Zephyr FVP 38 min. On the
+POSIX lane `entity-census take` takes the census of both owned test
+entries (`fresh`), and the unit and loopback tests pass on `nros run`.
+
+- d12ccdb, `nros-sdk.lock`: `[source.freertos-kernel]` moves to
+  c365701264, the SDK's pin. nano-ros 514e22f31f moved the kernel to the
+  NEWSLabNTU/FreeRTOS-Kernel fork (V11.2.0 plus one commit: the POSIX
+  port's tick catches up with host time under load). Without it both
+  FreeRTOS lanes of run 47490062370 stopped after the build with "the
+  build finished, but it resolved off the pin set"; `nros update --source
+  freertos-kernel` wrote the one-line diff.
+
+- 2c56d62, `src/asi_tests/asi_unit_test` and `asi_dds_loopback_test`: the
+  `if(NOT TARGET asi_common) add_subdirectory(...)` fallback (I50, kept at
+  3106e89f96 above). nano-ros issue 3011 (#5487, 3281e4dfa4) makes
+  `probe_deps::workspace_deps` scan the whole workspace `src/` for a
+  nested entry, so the census host build of
+  `unit_test_bringup:freertos-posix` and
+  `dds_loopback_test_bringup:freertos-posix` finds
+  asi_common through the entry's package.xml `<depend>`.
+- Kept, P3: the C++ `declare_parameter()` defaults (issue 2901, behind
+  3020), as at 3106e89f96.
+- Gone after the pin, aee830d: `nros_release_sources`. The board plans of
+  `nros setup <board> --rmw <rmw>` bring every source it fetched, and
+  `nros setup linux --rmw zenoh` the census host's (issue 3109, in the pin).
+  CI run 47500986362 green on all three lanes.
+- Added after the pin, 2f4e908: the board re-ask (nano-ros issue 2866,
+  #4767, in the pin). The AN536 and S32Z2 images state
+  `knobs.clock.board_resync_interval_ms = 2000`; the island's SNTP task
+  (`board_wall_clock.cpp`) re-queries every `ASI_SNTP_REQUERY_MS` (2 s)
+  while nano-ros keeps asking, behind a sequence lock; the controller logs
+  "Stamp clock moved: <+/-n> s" when the wall clock moves 10 s or more
+  against the age clock (nano-ros counts no step for a re-answer by the
+  latched source, RFC-0141 D2). The AN536 lane steps its responder +1000 s
+  15 s after its first answer and expects the line: CI run 47498108573,
+  step at 08:25:29.30, answer at +1000 s at 30.35, "Stamp clock moved:
+  +1000 s at cycle 481" at 32.36. That is the evidence nano-ros issue 0772
+  closes on (criterion 3 amended to it, nano-ros #5532).
+- Kept, as at 3106e89f96: the other non-nano-ros items listed there. Still
+  open upstream: 2982, 3013, 2632 / 4015, 4006.
+
+### Dropped on nano-ros-next (pin 3106e89f96)
+
+Every workaround this document still lists, checked against nano-ros main
+3106e89f96 with the prebuilt CLI `nightly-2026-12-03`. One goes. CI run
+47321175588 (921b666) green on all three lanes: FreeRTOS POSIX
+14 min, FreeRTOS AN536 19 min, Zephyr FVP 34 min.
+
+- 921b666, `controller_pkg/CMakeLists.txt`: the `if(TARGET app)` block
+  (P9's `:65-70`, "To confirm"), which added controller_pkg's include
+  directories, the six Autoware packages and asi_common to Zephyr's `app`.
+  nano-ros's `nano_ros_entry()` already does it: on Zephyr it links the
+  component libraries into `app` through the entry's sidecar target and
+  copies each linked component's `INTERFACE_INCLUDE_DIRECTORIES` onto
+  `app` (`cmake/NanoRosEntry.cmake`, phase-263 C2c, 9333619625). The block
+  was redundant before this pin; the a49a8dacaf note above left it
+  untouched. A fresh `./build.sh --platform zephyr-s32z` compiles the entry
+  TU and links, text / data / bss 2002136 / 49612 / 1219048; the FVP
+  controller image is the Zephyr FVP lane's. `freertos-s32z2` (no `app`)
+  links too, 1593840 / 21384 / 1191556.
+- Kept, I50: the `asi_common` fallback in `asi_unit_test` and
+  `asi_dds_loopback_test`. Removed on a fresh build directory, `nros build
+  unit_test_bringup:freertos-posix` stops at the census as before
+  (`unit_test.cpp:23:10: fatal error: common/clock/clock.hpp: No such file
+  or directory`, `NanoRosLeafEntityFacts.cmake:324`, "the census could not
+  be taken"). nano-ros archived issue 2899 as fixed, but
+  `probe_deps::workspace_deps` (unchanged since 444e3f7c5c) still scans the
+  entry's parent directory: for `src/asi_tests/asi_unit_test` that is
+  `src/asi_tests`, so the generated `census-project-include.cmake` adds no
+  package. Reported to nano-ros as a gap of its own.
+- Kept, P3: the C++ `declare_parameter()` defaults. Per-key seeding (issue
+  2901, b5b5b581c5) was reverted for nros12 (a73e626748, in this pin) and
+  2901 is open again, behind issue 3020 (`has_parameter()` answers true for
+  an unadopted launch seed). `probe_seeds.rs` seeds all or nothing, and the
+  two `/controller` models still differ on `wheel_base`, `max_pitch_rad` and
+  `min_pitch_rad` (system.toml `[image.freertos-posix-carla]` args).
+- Checked, already gone: the P9 `fabsl` define, the Eigen workarounds,
+  `src/s32z270_zephyr_board/`, `-DBOARD_REVISION=D` and the
+  `NROS_EXTRA_BOARD_PATH` export (`git grep` finds none in the island's
+  build files), and the `add_subdirectory` fallbacks of controller_pkg and
+  the Autoware packages. `nros dev image board-facts src/controller_bringup
+  --deploy s32z` with no `NROS_EXTRA_BOARD_PATH` resolves
+  `NROS_BOARD=s32z270-rtu0-zephyr` from the installed SDK's board tree.
+- Kept, not nano-ros fixes in this pin: the Zephyr test entries' own
+  `add_subdirectory` of asi_common (an owned west entry adds its own,
+  issue 2861); `build_zephyr_test`'s FVP parameters and `test/zephyr_app`'s
+  search path (no image); `run-fvp-tap-tunnel.sh`'s own model start (no
+  nros in the netns container); `bootstrap-asi.sh`'s `--zephyr-workspace`;
+  `nros_release_sources` (gone at aee830d, see pin f9328488ab; an installed SDK carries no zenoh-pico or mbedtls
+  source; nano-ros is fixing it); the FreeRTOS `board_wall_clock.cpp` SNTP
+  task (the design, 0772). Still open upstream: 2982 (the S32Z stack-floor
+  walk), 3013 (the SNTP boot window), 2632 / 4015 (the RTD variant's NETC
+  netif), 4006.
 
 ### Dropped on nano-ros-next (pin 0e4afce2fa, I50 and P10)
 
@@ -1190,12 +1394,15 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
     (PR 4044), so the `has_parameter("control_output")` check and the CI
     lanes' "Safety Island parameters incomplete" refusal went at the pin
     move to ea94566e87.
-  - Waiting on nano-ros, interim in place:
+  - Waiting on nano-ros, interim in place (dropped at pin 650d92fbb0 on
+    `nano-ros-next`, see "Dropped on nano-ros-next (pin 650d92fbb0)"):
     - the C++ `declare_parameter()` defaults stay (same values as the files).
       The probe seeds launch values since nano-ros issue 2640 (in the pin),
       but only when every launch instance agrees, and the CARLA model
       differs on three values; see "Dropped on nano-ros-next (pin
-      7066a4c436, T4)".
+      7066a4c436, T4)". Still so at pin 3106e89f96: issue 2901's per-key
+      seeding was reverted for nros12 (see "Dropped on nano-ros-next (pin
+      3106e89f96)").
   - Checks: on the posix image, all 149 parameters read back by name
     (`~/get_parameters`) have the same type and value as on the pre-P3 image.
     At ea94566e87 `ros2 param list /controller` on the posix image lists all
@@ -1204,7 +1411,8 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
     `before` profile exactly the old `ACTUATION_PARAM_PROFILE_BEFORE` values
     (stopped_acc -0.4, emergency_acc -0.75, emergency_jerk -1.0, min_acc
     -0.75, min_jerk -1.0), and the CARLA image its three args, with every
-    other value unchanged. Kept as found, for a later decision:
+    other value unchanged. Kept as found then (since set to upstream's, see
+    "Findings to decide"):
     `ego_nearest_dist_threshold` and `ego_nearest_yaw_threshold` are 0.0 (no
     TU ever gave them a default; upstream's common.param.yaml has 3.0 and
     1.046). Both S32Z270 entries seed the 145 values
@@ -1816,7 +2024,8 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
   (b8ef477); `can_vcan_sender` is `nano_ros_add_plain_executable` (c35a136,
   4016); the Autoware packages' add-once guard is gone (nano-ros issue
   2756); the `add_subdirectory` fallbacks are gone (pin 7066a4c436,
-  nano-ros issue 2680, T4). See "Dropped on nano-ros-next".
+  nano-ros issue 2680, T4); the Zephyr `app` re-link is gone (pin
+  3106e89f96). See "Dropped on nano-ros-next".
   - Package split (b39a736): `autoware_controller_libs` is gone;
     `src/autoware/<pkg>/` holds seven ament packages, one per vendored
     upstream package (`autoware_universe_utils`, `_interpolation`,
@@ -2116,9 +2325,13 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
 ## AWF main 7af6298 merged (2026-12-06)
 
 nano-ros-next merges upstream AWF main at 7af6298 (6 commits past ec3f08a:
-#77, #85, #96, #99, the v0.4.0 changelog and a demo TODO note). Merge, not
-rebase (user decision 2026-12-06): no force-push, and the CI run links stay
-valid. What each part became on the nano-ros side:
+#77, #85, #96, #99, the v0.4.0 changelog and a demo TODO note). Merged on
+2026-12-06; on 2026-12-10 (user decision) nano-ros-next and nano-ros were
+rewritten as linear history on 7af6298, the merge becoming one
+`chore(awf): carry AWF main 7af6298` commit with the same tree, and the old
+heads kept as tags `archive/nano-ros-next-2026-12-10` and
+`archive/nano-ros-2026-12-10` (commit ids quoted above this date resolve
+through them). What each part became on the nano-ros side:
 
 - #77, visible subscription failures: kept ours. nano-ros's
   `create_subscription` already stops the boot when a reader cannot be
@@ -2139,7 +2352,8 @@ valid. What each part became on the nano-ros side:
   too, since check-param-seeds.py refuses a seed nothing declares.
 - #77, rosbag replay CI: ported. `run-freertos-posix-replay-ci.sh` runs the
   Phase 1 `controller_bringup:freertos-posix` executable (the path its
-  `nros build` reports) on the image's domain 0, as Phase 8 of the POSIX lane.
+  `nros build` reports) on the image's domain (2 since 2026-12-06, below), as
+  Phase 8 of the POSIX lane.
   The reference was recorded at a 0.15 s control period (upstream's
   ctrl_period default) and this controller runs at 0.03 s, so the checker
   pairing by index failed (0.116 rad, run 47545942326); it now takes the
@@ -2161,14 +2375,74 @@ valid. What each part became on the nano-ros side:
 - `build.sh`: ours. Upstream's `export_cyclonedds_host_env` fixes the legacy
   CycloneDDS host build, which this branch no longer has.
 
+## Migration review (2026-12-10)
+
+Three goals, checked on nano-ros-next 4d07827:
+
+1. The island keeps only its own logic; RMW and ROS boilerplate live in
+   nano-ros. Done for the RMW, the node, the executor, the entries, the
+   parameter store and the codegen. This pass dropped the last ROS
+   wrappers: `common/node/node.hpp` (`AsiNode`, `Publisher<M>`; the vendored
+   controllers take `rclcpp::Node &` and `rclcpp::Publisher<M>::SharedPtr`
+   as upstream Autoware does), the unused `common/node/timer.hpp`, and the
+   FreeRTOS pthread shim (its one user, the CAN output's mutex, guarded
+   nothing: the controller opens the device before the executor spins and
+   sends from its control timer alone). `common/logger/logger.hpp` stays as
+   the adapter for the vendored code's `log_*` calls, which upstream AWF's
+   copy uses too (CLAUDE.md: adapters over edits to vendored Autoware).
+   Still in the island and filed against nano-ros phase-478:
+   - I53, #6198: the CAN UDP tunnel (`can_udp_tunnel.hpp`, the Zephyr
+     driver, three Kconfig symbols) as a frame-driver transport.
+   - I54, #6199: the RAM trace ring and the thread-stats report as image
+     knobs.
+   - I56, #6201: a C++ surface over the CAN frame driver
+     (`can_platform.hpp`).
+   The FreeRTOS SNTP task (`board_wall_clock.cpp`) stays by ruling: nano-ros
+   ships no lwIP SNTP and `source = "board"` is the supported path.
+2. A ROS/colcon workspace that nano-ros knows, sources under `src/`. The
+   workspace root is `actuation_module/`. Every test source is in its
+   package: the five test programs under `src/asi_tests/<pkg>/src/`, the
+   host tests and the vcan sender in `src/controller_pkg/test/`.
+   `actuation_module/test/` keeps only integration scripts and the rosbag
+   data, and the hand-run west application `test/zephyr_app` is gone.
+   `nros.toml` names `src/asi_tests` as a package root, since nano-ros finds
+   packages one level below each root.
+3. nano-ros's declarative design. The controller: `system.toml`,
+   `system.launch.xml`, `system.contract.yaml`. The five test programs (unit,
+   DDS loopback, CAN output, DDS publisher, DDS subscriber) are now
+   components too, each launched by a bringup of its own at
+   `src/<program>_bringup/` with a launch file and contract, so nano-ros
+   generates every test entry and the Zephyr twin packages are gone (which
+   also makes I55's ask moot for the island). Each bringup has a
+   `<prefix>-linux` host image for the census. What it took: bringups must
+   sit directly under `src/`, image ids are unique across the workspace
+   (`unit-test-posix`, `dds-loopback-fvp`, ...), a node that subscribes to
+   its own topic marks that input `sampled: true`, and timers take an
+   `rclcpp::Duration` (the `std::chrono` overload is hosted-only).
+
 ## Findings to decide
 
-- `ego_nearest_dist_threshold` and `ego_nearest_yaw_threshold` are 0.0 on
-  every image: no translation unit ever gave them a default, and no launch
-  value seeded them, so the MPC and PID nearest-index search runs with 0 m /
-  0 rad soft limits. Upstream's `common.param.yaml` has 3.0 and 1.046. P3
-  kept 0.0 (`config/trajectory_follower_node.param.yaml`) so as not to change
-  behaviour; changing them is a controller decision to measure on CARLA.
+- Decided 2026-12-06: `ego_nearest_dist_threshold` and
+  `ego_nearest_yaw_threshold` take upstream's `common.param.yaml` values,
+  3.0 m and 1.046 rad, in `config/trajectory_follower_node.param.yaml`.
+  Before, they were 0.0 on every image: no translation unit gave them a
+  default and no launch value seeded them, so the MPC and PID nearest-index
+  search ran with 0 m / 0 rad soft limits. P3 had kept 0.0 so as not to
+  change behaviour. Not yet measured on CARLA.
+- Fixed 2026-12-06: the island's DDS domain is 2 again on every
+  controller_bringup image. Upstream bakes 2 everywhere (Kconfig
+  `DDS_DOMAIN_ID` default 2, FreeRTOS `CONFIG_DDS_DOMAIN_ID` 2), and the
+  release contract (open_ad_kit.rst, freertos_posix.rst, the bridge config)
+  runs the island on 2. Our system.toml default was 0, with only the tap
+  images and an536 stating 2. So the released freertos-posix binary booted
+  on domain 0 ("boot config: domain 0 (baked)"), and the docs' run lines set
+  no ROS_DOMAIN_ID, which left the bridge talking to nobody. The s32z and
+  s32z2 images (no runtime override on hardware) had the same gap.
+  scripts/run-posix-demo.sh only worked because it exports ROS_DOMAIN_ID=2,
+  which overrides the baked value on a hosted board. The system.toml default
+  is now 2; the replay CI uses 2; release.yml's smoke test requires
+  "boot config: domain 2 (baked)". The test bringups (unit, dds_loopback,
+  can_output) keep their own domain 0.
 
 ## To confirm: results (2026-11-16, nano-ros 5b9e8844a4)
 
@@ -2188,6 +2462,11 @@ valid. What each part became on the nano-ros side:
   this configure's readers ran"). The `if(TARGET app)` re-link (:65-70) is
   not needed: the FVP image builds and links without it (the entry inherits
   the include dirs through the component). It goes with P9.
+- Results on nano-ros-next (pin 3106e89f96): `NROS_EXTRA_BOARD_PATH` is
+  gone since a3e3df1 (the board is nano-ros's), and `nros dev image
+  board-facts src/controller_bringup --deploy s32z` resolves it without the
+  variable. The `add_subdirectory` fallbacks went at pin 7066a4c436, the
+  `if(TARGET app)` re-link at 3106e89f96 (921b666).
 - FVP board conf: the SMSC MDIO bus and the eth/mdio/phy 80/81/82 order with
   `CHECK_INIT_PRIORITIES=n` are already the nano-ros board's, with the same
   values (dropped from `prj-fvp.conf` in P2). The rest of `prj-fvp.conf`
@@ -2205,20 +2484,21 @@ valid. What each part became on the nano-ros side:
   `candidate_identity.hpp`, `vp_reference.hpp`, `startup_config.hpp`, and
   their host tests. (`input_staleness_gate.hpp` was removed upstream in AWF
   578252a, merged 2026-12-06.)
-- The CAN encoder, output mode and frame layout, `can_udp_tunnel.hpp`'s
-  datagram format, `demo/can_tunnel_bridge`, `demo/can_carla_bridge`.
+- The CAN encoder, output mode and frame layout, `demo/can_carla_bridge`;
+  the UDP tunnel (`can_udp_tunnel.hpp`, `demo/can_tunnel_bridge`) until
+  nano-ros I53.
 - `visionpilot_msgs`, `safety_island_msgs`, `nros-codegen.toml` bounds.
 - The bringup: `[[component]]`, `[tasks.control]` and its raw per-RTOS
   priorities, image ids, `[[model]]`, the launch file and the contract.
 - The asi_common Zephyr module for the app's own Kconfig symbols
   (`ENABLE_*`, `ASI_TRACE_RING*`, `ASI_THREAD_STATS*`, CAN transport).
-- RT-evaluation tooling (trace ring backend, thread stats, CTF and trace
-  parsers, an536 gdb probes). The markers go through nano-ros's portable
+- RT-evaluation tooling (trace ring backend and thread stats until
+  nano-ros I54, CTF and trace parsers, an536 gdb probes). The markers go through nano-ros's portable
   `rclcpp::trace_marker` (4009); FreeRTOS has no default sink.
 - Deployment: `demo/`, `integration/carla/`, the domain split with
   domain_bridge, `check-bridge-contract.py`, `scripts/sntp-server.py`
   while SNTP is the epoch source.
-- Host unit tests in `test/host`.
+- Host unit tests in `src/controller_pkg/test`.
 
 ## Links
 

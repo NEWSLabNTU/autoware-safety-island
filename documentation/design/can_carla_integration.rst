@@ -234,10 +234,12 @@ Same as PR 1, except the producer:
 
 - Build ``zephyr-fvp`` with ``--network tap --control-output CAN_ONLY``
   (or ``DDS_AND_CAN``).
-- FVP ``192.168.10.2`` sends one UDP datagram per command to
-  ``192.168.10.1:5555``.
-- ``demo/can_tunnel_bridge/`` validates the datagram and injects classic
-  frames onto ``vcan0``.
+- FVP ``192.168.10.2`` sends one UDP datagram per frame to
+  ``192.168.10.1:5555`` (nano-ros's udp frame-driver backend, RFC-0132's
+  I53 amendment; until 2026-12 the island's own tunnel sent one datagram
+  per three-frame command).
+- ``nros dev can-gateway`` checks each datagram's version and sequence and
+  puts the frame on ``vcan0``.
 - Rosbag or canned DDS inputs on domain 2. No Open AD Kit.
 
 Closed-loop
@@ -250,14 +252,11 @@ Same Open AD Kit rules as PR 2 (``CAN_ONLY``, sensors-only
 Kconfig
 =======
 
-``CONTROL_CMD_CAN_OUTPUT`` must not ``select CAN``.
-Only ``CONFIG_CONTROL_CMD_CAN_TRANSPORT_NATIVE`` selects ``CAN``.
-``CONFIG_CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL`` selects ``NET_UDP`` /
-``NET_IPV4`` and does not require ``zephyr,canbus``.
-The TAP path compiles the island's tunnel driver
-(``asi_common/src/zephyr/can_udp_tunnel_driver.cpp``, the strong
-``nros_platform_can_*`` symbols) and no CAN controller, so nano-ros's Zephyr
-CAN backend is not linked.
+``CONTROL_CMD_CAN_OUTPUT`` selects ``CAN`` unless the image's
+``[image.<id>.can]`` row says ``driver = "udp"`` (nano-ros's promptless
+``NROS_CAN_UDP``). The TAP path then links nano-ros's udp backend
+(``can_udp.c``) in place of its Zephyr CAN backend, needs ``NET_SOCKETS`` /
+``NET_UDP`` / ``NET_IPV4`` and no ``zephyr,canbus``.
 
 Watchdog
 ========

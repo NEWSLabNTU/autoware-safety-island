@@ -15,7 +15,7 @@
 #ifndef AUTOWARE__MPC_LATERAL_CONTROLLER__MPC_HPP_
 #define AUTOWARE__MPC_LATERAL_CONTROLLER__MPC_HPP_
 
-#include "common/node/node.hpp"
+#include <rclcpp/rclcpp.hpp>
 
 #include "autoware/mpc_lateral_controller/lowpass_filter.hpp"
 #include "autoware/mpc_lateral_controller/mpc_trajectory.hpp"
@@ -220,8 +220,8 @@ private:
   // Publish over the nros-generated message type, not the local
   // std::vector-wrapper. Instantiating `Publisher<M>` requires
   // `M::ffi_publish`, which the wrapper doesn't define.
-  std::shared_ptr<Publisher<TrajectoryMsg_Raw>> m_debug_frenet_predicted_trajectory_pub;
-  std::shared_ptr<Publisher<TrajectoryMsg_Raw>> m_debug_resampled_reference_trajectory_pub;
+  rclcpp::Publisher<TrajectoryMsg_Raw>::SharedPtr m_debug_frenet_predicted_trajectory_pub;
+  rclcpp::Publisher<TrajectoryMsg_Raw>::SharedPtr m_debug_resampled_reference_trajectory_pub;
   /**
    * @brief Get variables for MPC calculation.
    * @param trajectory The reference trajectory.
@@ -406,7 +406,7 @@ public:
                                               // resampled reference trajectory for debug purpose
 
   //!< Constructor.
-  explicit MPC(AsiNode & node);
+  explicit MPC(rclcpp::Node & node);
 
   rclcpp::Logger m_logger;          // Logger for the throttled warnings.
   rclcpp::Clock::SharedPtr m_clock;  // The node's clock, for their throttle.

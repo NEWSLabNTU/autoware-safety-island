@@ -4,166 +4,26 @@
 #
 # asi_common's Kconfig symbols: the Safety Island application's settings that
 # asi_common's Zephyr headers and sources read (the CAN
-# output path and its transport, the interface addresses, the
-# real-time evaluation reporters). asi_common is a Zephyr module
+# output path, the interface addresses). The real-time
+# evaluation's thread report and trace ring are nano-ros knobs
+# (knobs.zephyr.*). asi_common is a Zephyr module
 # (zephyr/module.yml), so the symbols reach every application whose image
 # depends on it: the west application `nros build` generates for a
-# controller image, and the test application under test/zephyr_app.
+# controller image, and the Zephyr test programs under src/asi_tests.
 # An image's os_config fragments assign them.
 
 config CONTROL_CMD_CAN_OUTPUT
 	bool "Build the CAN control-command output"
+	select CAN if !NROS_CAN_UDP
 	help
-	  Compile the CAN output path, over the transport chosen below, into
-	  the image. Where the commands go at run time (DDS_ONLY, CAN_ONLY or
-	  DDS_AND_CAN) is the launch arg control_output, which reaches the
-	  node as a parameter. Without this symbol a CAN mode has no backend
-	  and the CAN send fails at can_init().
-
-choice CONTROL_CMD_CAN_TRANSPORT
-	prompt "CAN control-command transport"
-	default CONTROL_CMD_CAN_TRANSPORT_NATIVE
-	depends on CONTROL_CMD_CAN_OUTPUT
-	help
-	  Native CAN requires zephyr,canbus. The UDP tunnel does not.
-
-config CONTROL_CMD_CAN_TRANSPORT_NATIVE
-	bool "Native CAN controller"
-	select CAN
-	help
-	  Use chosen zephyr,canbus (S32Z hardware or FVP loopback tests).
-
-config CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL
-	bool "UDP tunnel over TAP"
-	select NET_IPV4
-	select NET_UDP
-	help
-	  One 48-byte UDP datagram per three-frame command. Does not
-	  select CAN and does not require zephyr,canbus.
-
-endchoice
-
-config CONTROL_CMD_CAN_TUNNEL_PEER
-	string "UDP tunnel peer IPv4 address"
-	default "192.168.10.1"
-	depends on CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL
-
-config CONTROL_CMD_CAN_TUNNEL_PORT
-	int "UDP tunnel peer UDP port"
-	default 5555
-	range 1 65535
-	depends on CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL
-
-
-# --- Real-time evaluation: Layer 1 reporting -------------------------------
-# See documentation/design/rt_evaluation_zephyr.rst. Enabled by ./build.sh --trace-stats
-# and --trace via controller_bringup/zephyr/prj-trace-stats.conf.
-
-config ASI_THREAD_STATS_REPORT
-	bool "Periodic thread statistics report"
-	depends on THREAD_ANALYZER
-	help
-	  Print the thread analyzer block periodically from an application
-	  thread that starts AFTER initialisation.
-
-	  Zephyr's own CONFIG_THREAD_ANALYZER_AUTO cannot be used here: its
-	  worker prints before its first sleep, behind a K_THREAD_DEFINE with a
-	  zero start delay, so the first dump always lands during boot and
-	  pushes network init past a timeout inside nros. Raising
-	  THREAD_ANALYZER_AUTO_INTERVAL does not help, because the interval is
-	  not what decides when the first dump runs.
-
-	  Leave CONFIG_THREAD_ANALYZER_AUTO disabled when using this.
-
-config ASI_THREAD_STATS_START_DELAY
-	int "Seconds to wait before the first report"
-	default 20
-	depends on ASI_THREAD_STATS_REPORT
-	help
-	  Must comfortably exceed the application's initialisation, including
-	  DHCP. The FVP lane settles by ~12 s.
-
-config ASI_THREAD_STATS_INTERVAL
-	int "Seconds between reports"
-	default 10
-	depends on ASI_THREAD_STATS_REPORT
-
-config ASI_THREAD_STATS_MAX_REPORTS
-	int "Stop after this many reports (0 = unlimited)"
-	default 3
-	depends on ASI_THREAD_STATS_REPORT
-	help
-	  Bounds the log. Under the FVP the model fast-forwards through WFI, so
-	  once the workload finishes and the system idles, guest time races
-	  ahead of host time and an uncapped reporter floods the log.
-
-config ASI_TRACE_RING
-	bool "Overwrite-oldest tracing backend (flight recorder)"
-	help
-	  Keep the LAST N bytes of the CTF stream in RAM instead of the first.
-
-	  Zephyr's own TRACING_BACKEND_RAM is fill-once: it stops at
-	  buffer_full and goes silent permanently. That is the wrong trade for
-	  a recorder meant to explain a fault, because the interesting events
-	  are the last ones and those are exactly the ones it drops.
-
-	  Records are length-prefixed and whole records are evicted, so the
-	  ring always holds complete events -- Zephyr's CTF stream has no
-	  packet header, so a ring of raw bytes could not be decoded from an
-	  arbitrary start. `asi_trace_ring_dump()` linearises oldest-first
-	  onto the tracing UART, producing an ordinary stream.
-
-	  Selecting this does NOT enable tracing; it chooses where the stream
-	  goes. Pair with CONFIG_TRACING_CTF, and set
-	  CONFIG_TRACING_BACKEND_CUSTOM=y plus
-	  CONFIG_TRACING_BACKEND_CUSTOM_NAME="asi_trace_ring" -- the backend
-	  is a Kconfig CHOICE member, and `select` has no effect on choice
-	  symbols, so it has to be chosen in the .conf. See controller_bringup/zephyr/prj-trace-ring.conf.
-
-config ASI_TRACE_RING_SIZE
-	int "Trace ring size in bytes"
-	default 65536
-	depends on ASI_TRACE_RING
-	help
-	  Sized against how much history a fault needs, not against total
-	  event volume: the ring discards the oldest events continuously, so a
-	  bigger ring buys a longer window rather than fewer drops.
-
-config ASI_TRACE_RING_DUMP_ON_FATAL
-	bool "Dump the trace ring from k_sys_fatal_error_handler"
-	default y
-	depends on ASI_TRACE_RING
-	help
-	  Emit the retained events when the system faults, which is the case
-	  the ring exists for: the interesting events are the ones immediately
-	  before the fault.
-
-	  Overrides the weak default handler in kernel/fatal.c and then does
-	  what it did, so the system still halts. The dump runs BEFORE
-	  LOG_PANIC(), since flushing the log subsystem can itself fault and
-	  losing the trace to a secondary fault would defeat the point.
-
-	  Output goes out by polled UART, which needs no interrupts and no
-	  scheduler, so it survives a kernel in an undefined state.
-
-config ASI_TRACE_RING_AUTODUMP_S
-	int "Seconds after boot to auto-dump the ring (0 = never)"
-	default 0
-	depends on ASI_TRACE_RING
-	help
-	  Exists so the ring can be exercised end to end without a debugger:
-	  let it wrap, dump, decode. On a real target the dump belongs in a
-	  fatal-error hook instead, where it can capture the events leading up
-	  to the fault. Zero leaves the ring readable only through memory.
-
-config ASI_THREAD_STATS_STACK_SIZE
-	int "Stack size for the reporting thread"
-	default 16384
-	depends on ASI_THREAD_STATS_REPORT
-	help
-	  Must be generous. Zephyr's own THREAD_ANALYZER_AUTO_STACK_SIZE
-	  defaults to 4096 and the analyzer overflows it while walking the
-	  thread list on this target -- it reports itself at 95 % (3920/4096)
-	  a few threads in, then takes a CPU exception. Formatting each
-	  thread's block is what costs; the walk itself is cheap.
-
+	  Compile the CAN output path into the image. Its frames go through
+	  nano-ros's CAN frame driver: Zephyr's CAN API (chosen
+	  zephyr,canbus) on an image with a controller, or nano-ros's udp
+	  backend on an image whose system.toml states [image.<id>.can]
+	  driver = "udp" (the FVP, which has no CAN controller; a host
+	  gateway, nros dev can-gateway, puts the frames on a bus). Where
+	  the commands go at run time (DDS_ONLY, CAN_ONLY or DDS_AND_CAN) is
+	  the launch arg control_output, which reaches the node as a
+	  parameter. Without this symbol a CAN mode has no backend:
+	  nano-ros's fail-loud defaults are linked and the output's init
+	  fails (ENOTSUP).

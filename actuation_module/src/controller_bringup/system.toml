@@ -15,14 +15,19 @@ name           = "controller_bringup"
 # Phase 4 (issue 0745): launch-param seeding rides the param-services
 # capability (the parameter store lives behind it); this also registers
 # the runtime get/set surface. Without it the entry cannot seed
-# ctrl_period/control_output and the node runs on compiled defaults.
+# ctrl_period/control_output, and the node, whose declarations state no
+# default, cannot be constructed.
 features       = ["param_services"]
 # ASI runs Cyclone DDS on Zephyr (Phase 1 runtime). An [image.<id>] row
 # may override per target; this is the system default.
 rmw            = "cyclonedds"
-# Default ROS_DOMAIN_ID. Embedded targets (FVP/Zephyr) BAKE this at build
-# time (compile-time domain — see nano-ros CLAUDE.md "Domain ID").
-domain_id      = 0
+# Default ROS_DOMAIN_ID: 2, the island's side of the demo stack (Autoware on
+# 1, the island on 2, `domain_bridge` between them), as upstream's Kconfig
+# DDS_DOMAIN_ID and FreeRTOS CONFIG_DDS_DOMAIN_ID default. Embedded targets
+# bake it at build time (see nano-ros CLAUDE.md "Domain ID"); the hosted
+# freertos-posix image bakes it too, and $ROS_DOMAIN_ID overrides it there at
+# run time.
+domain_id      = 2
 # Picked when the caller does not pass --launch / a `:<file>` suffix, and the
 # launch file of every image below (none states its own).
 default_launch = "system.launch.xml"
@@ -198,9 +203,15 @@ knobs.log.max_level = "info"
 #     2000 ms, 11.5 s at 10000 ms); the short interval bounds that sawtooth,
 #     and a server step reaches the stamps within one interval (measured
 #     1.5 s). actuation_module/test/run-fvp-tap-resync.sh checks it (the
-#     Zephyr FVP CI job). The thread's stack stays at the 8192-byte default,
-#     stated (clock.sntp_resync_stack_bytes): 7024 bytes were measured around
-#     the same sntp_simple call on the FVP.
+#     Zephyr FVP CI job). The thread's stack is 16384 bytes
+#     (clock.sntp_resync_stack_bytes). Zephyr 3.7's zsock_poll keeps
+#     CONFIG_NET_SOCKETS_POLL_MAX poll events on the caller's stack, and
+#     prj-actuation.conf sets 256 of them, so sntp_simple's poll alone takes
+#     256 x 40 = 10,240 bytes; the thread analyzer measured a 13,776-byte peak
+#     on fvp-tap-stats (nano-ros #6729). An 8192-byte stack overflowed on the
+#     second answer ("Stack overflow on CPU 3, nros_sntp_resync_tid") and the
+#     island silently stopped re-syncing. nano-ros now refuses a re-sync
+#     stack below the poll array plus 4 KiB on 64-bit (14,336 at 256).
 #   - user-mode FVP images: 0 (one exchange at boot). They latch `platform`
 #     when the internet server does not answer, and the lane does not check a
 #     step there.
@@ -230,8 +241,14 @@ knobs.log.max_level = "info"
 #     0 and spends no window. The AN536 CI lane serves the responder on its
 #     user network's gateway; the s32z2 image is link-only, and its server is
 #     the deployment's to state (ASI_SNTP_SERVER_IP).
-# `board` is asked only until it answers, so these images do not re-sync
-# either; their epoch advances on the monotonic clock, like the Zephyr ones.
+#   - board_resync_interval_ms = 2000 (nano-ros issue 2866): after `board`
+#     latched, nano-ros asks the hook again every 2 s (guest time) and
+#     installs each answer, and the island's SNTP task re-queries every
+#     ASI_SNTP_REQUERY_MS (2 s), so a server that steps is followed within
+#     about two intervals. Without it `board` is asked only until it answers
+#     and the epoch advances on the monotonic clock alone. The AN536 lane
+#     steps its responder mid-run and expects the "Stamp clock moved" line
+#     (nano-ros issue 0772).
 
 # The FVP image: ARM FVP Base_RevC AEMv8-R, Zephyr, user-mode networking.
 [image.fvp]
@@ -258,6 +275,7 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.zephyr.thread_stats_period_ms = 10000
 
 # CTF tracing streamed to uart1, plus the Layer 1 statistics (build.sh --trace).
 [image.fvp-trace]
@@ -273,6 +291,8 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # CTF into an overwrite-oldest RAM ring (build.sh --trace-ring). The ring
@@ -291,6 +311,10 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
+knobs.zephyr.trace_ring_bytes = 65536
+knobs.zephyr.trace_ring_autodump_s = 25
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # The four tap images are one host built four ways, never booted together:
@@ -316,7 +340,7 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
 run.nic = { tap = "tap0" }
 
 # [image.fvp-stats] on the TAP network.
@@ -337,7 +361,8 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
+knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
 
 # [image.fvp-trace] on the TAP network.
@@ -360,7 +385,9 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
+knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
@@ -385,7 +412,11 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
+knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
+knobs.zephyr.trace_ring_bytes = 65536
+knobs.zephyr.trace_ring_autodump_s = 25
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
@@ -468,6 +499,7 @@ knobs.executor.subscription_buffer_bytes = 65536
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000
 
 # phase-6 A2 -- the EMULATED Cortex-R52 lane (QEMU mps3-an536, nano-ros
 # phase-385). Same CPU and kernel port as [image.s32z2] above, but nothing
@@ -491,3 +523,4 @@ knobs.executor.subscription_buffer_bytes = 65536
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000

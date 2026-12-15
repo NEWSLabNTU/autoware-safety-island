@@ -23,8 +23,8 @@ dependency.
 - `./build.sh -t s32z270dc2_rtu0_r52@D`: build for the S32Z board target.
 - The nros CLI is the nano-ros release `actuation_module/nros-toolchain.toml`
   pins, installed into `~/.nros` on first use (`scripts/nros-cli.sh`).
-  `modules/nros` must be that release's tag commit. nano-ros changes no
-  release has yet are pinned as a dated nightly (branch `nano-ros-next`).
+  `./build.sh --dev-cli ...` (or `NROS_DEV_CLI=1` for the CI scripts) builds
+  it from `modules/nros` instead, for nano-ros changes no release has yet.
 - `./build.sh -c`: remove `build/` and `install/`.
 - `python3 -m pip install -r documentation/requirements.txt`: install docs
   dependencies before local Sphinx builds.
@@ -52,14 +52,15 @@ MPC/PID/CAN application logic in C++ and prefer adapter layers around
 
 ## Testing Guidelines
 
-Standalone Zephyr test programs live in `actuation_module/test/`; their west
-application is `actuation_module/test/zephyr_app`. Build one at a time:
-`./build.sh --unit-test`, `./build.sh --dds-publisher`,
-`./build.sh --dds-subscriber`, `./build.sh --can-output-test` or
-`./build.sh --dds-loopback-test`; the resulting ELF is
-`build/zephyr-fvp/zephyr/zephyr.elf` (or under `-d <dir>`). Use a separate
-`-d` per program, or clean between test-mode switches with `./build.sh -c`. Add focused tests near the subsystem changed, for example
-DDS/node checks in `unit_test.cpp` or CAN checks in `can_output_test.cpp`.
+Test programs are nano-ros components under `actuation_module/src/asi_tests/`,
+each launched by a bringup of its own (`actuation_module/src/<program>_bringup/`,
+with a launch file and contract). On the FVP build one at a time:
+`./build.sh --unit-test`, `--dds-publisher`, `--dds-subscriber`,
+`--can-output-test` or `--dds-loopback-test` (`nros build
+<program>_bringup:<image>`); elsewhere `nros run <program>_bringup:<board>`.
+Use a separate `-d` per program. Host unit tests are
+`actuation_module/src/controller_pkg/test/`. Add focused tests near the subsystem changed, for example
+DDS/node checks in `asi_unit_test` or CAN checks in `asi_can_output_test`.
 For nano-ros work, keep CAN tests middleware-independent and add backend smoke
 tests before replacing the legacy Cyclone path.
 

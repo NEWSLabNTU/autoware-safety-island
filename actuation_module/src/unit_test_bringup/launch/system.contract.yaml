@@ -1,0 +1,23 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Node interface contract for system.launch.xml (unit_test_bringup).
+
+version: 1
+
+nodes:
+  test_node:
+    paths:
+      on_timer:
+        trigger: { timer: { rate: 10Hz } }
+        output: [pose]
+    sub:
+      pose_in: { sampled: true }
+    pub:
+      pose: {}
+
+topics:
+  /test_pose:
+    type: geometry_msgs/msg/PoseStamped
+    pub: [test_node/pose]
+    sub: [test_node/pose_in]

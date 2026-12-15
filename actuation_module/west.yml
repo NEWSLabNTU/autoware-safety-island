@@ -29,14 +29,52 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # RELEASE 0.6.0-nros12, 2026-12-06: 934784fa41, the commit tag
-    # nros-0.6.0-nros12 names: af5d49be0f plus five release/nros12 commits
-    # (930bc04ac3 and 6cbd2115eb: test cells only; 9dab092852, 0bf413e805
-    # and 934784fa41: release tooling and docs). The default build runs this
-    # release's prebuilt CLI (actuation_module/nros-toolchain.toml pins it,
-    # scripts/nros-cli.sh refuses any other modules/nros commit), so a pin
-    # move changes all three together. The s32z270 west fragment is
-    # unchanged.
+    # ON main, 2026-12-15: f432ad83ad, the dated nightly nros-nightly-2026-12-15
+    # (164 commits past b4d6b0d14a). Brings the RAM trace ring and the
+    # thread-stats report as image knobs (#6199, 652c22c3bc), so the island's
+    # own diag copies are gone, and the CAN frame driver's udp backend (#6198,
+    # ea20dc17b2) the CAN tunnel will move onto. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-13: b4d6b0d14a, the dated nightly nros-nightly-2026-12-13
+    # (470 commits past cffca7e61a). Brings rclcpp::can::Bus and the weak CAN
+    # frame-driver defaults on every Zephyr image without CONFIG_CAN (#6494,
+    # issue #6201), so the island's can_platform.hpp is gone. The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-08: cffca7e61a, the dated nightly nros-nightly-2026-12-09
+    # (153 commits past 650d92fbb0). An nros13 canary: release/nros13 is cut
+    # from main on 2027-01-05 and never re-cut, so main regressions the
+    # island would hit must be found and fixed on main before then. The
+    # s32z270 west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-06: 650d92fbb0, the dated nightly nros-nightly-2026-12-06
+    # (82 commits past f9328488ab). Adds issue 2901's per-key launch-seed
+    # probe (#5571, re-landing #5039 after issue 3020's has_parameter() fix
+    # #5546), so the CARLA image's three differing args no longer stop every
+    # launch value from seeding, and the census host's fixed parameter store
+    # (#5569, after d42552e859 left it at the 32-slot fallback). The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
+    # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
+    # census and probe scan the whole workspace src/, so the FreeRTOS test
+    # entries no longer add asi_common themselves), #3109/#3110 (an installed
+    # SDK provisions the census host), issue 2957 (the configure hands its
+    # host the resolved board descriptor), #3111 (a run can report ready and
+    # keep the target running), issue 2978 (xrce-agent 2.4.3-nros2) and the
+    # freertos-posix tick catching up with host time under load. The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-04: 3106e89f96, the dated nightly nros-nightly-2026-12-03
+    # (241 commits past the nros12 cut 7b81934ce6; release/nros12's head
+    # af5d49be0f is not its ancestor, but its four picks have their main
+    # originals here). Adds phase-581 W9-W12 (hand-written zephyr/Kconfig
+    # settings become registry rows; nros-env reads the run-time rows),
+    # phase-593 (an unstated heap is refused; two Zephyr boards take the rest
+    # of RAM), issue 2956 (zenoh's always-held writers become on-demand puts),
+    # the E2E validator re-baseline on a restarted publisher, #2726 (the CLI
+    # decides image-crate bundling) and the nightly channel. The s32z270 west
+    # fragment is unchanged. Branch nano-ros-next only.
     #
     # Before that, ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
     # (re-cut 9) plus four picks: #5244 and #5273 (release tooling), #5295
@@ -382,7 +420,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 934784fa410f3ec6c51fc76022e0c79e2e37044c
+      revision: f432ad83ad1bdce5436e19c23464576759dc6d41
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract

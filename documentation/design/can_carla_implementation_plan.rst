@@ -10,6 +10,15 @@ CAN and CARLA implementation plan
 Corrected dual-runtime plan for classic CAN from the Safety Island into a
 CARLA ego. This page is the implementation source of truth for the stacked
 work in https://github.com/autowarefoundation/autoware-safety-island/issues/43.
+
+.. note::
+
+   The FVP transport below (the island's UDP tunnel, one datagram per
+   three-frame command, and ``demo/can_tunnel_bridge/``) has been replaced
+   by nano-ros's udp frame-driver backend (``[image.<id>.can] driver =
+   "udp"``, one datagram per frame) and ``nros dev can-gateway``. See
+   :doc:`can_output` and :doc:`can_carla_integration`. The plan is kept as
+   written.
 It supersedes the original open-loop sketch in :doc:`can_carla_integration`
 where the two disagree.
 
