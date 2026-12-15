@@ -135,7 +135,8 @@ jobs:
         run: .github/scripts/run-zephyr-fvp-ci.sh
 
       # phase-15 P7/P10: the CAN output test on the tap network, its frames
-      # over the FVP UDP tunnel to the host gateway and onto vcan0.
+      # over nano-ros's udp frame-driver backend to `nros dev can-gateway`
+      # and onto vcan0.
       - name: Run Zephyr FVP tap tunnel (tap0 + vcan0 in the job's netns)
         shell: bash
         env:
@@ -232,8 +233,7 @@ jobs:
         run: .github/scripts/run-freertos-posix-ci.sh
 
       # phase-15 P7: the CAN output encoder through nano-ros's SocketCAN
-      # backend on vcan0 (classic + CAN-FD + the low-MTU fail-closed check),
-      # and the UDP tunnel gateway onto vcan0.
+      # backend on vcan0 (classic + CAN-FD + the low-MTU fail-closed check).
       - name: Run SocketCAN vcan roundtrip (vcan0 in the job's netns)
         shell: bash
         env:

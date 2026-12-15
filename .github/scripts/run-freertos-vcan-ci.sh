@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SocketCAN vcan roundtrip (phase-15 P7): the island's CAN output encoder,
 # through nano-ros's SocketCAN backend of <nros/platform_can.h>, sends classic
-# and CAN-FD frames on vcan0 and a SocketCAN receiver decodes them back; then
-# the host UDP tunnel gateway puts a tunnelled batch on vcan0 and the decoder
-# accepts it. The build runs here; the tests run in a network namespace of
+# and CAN-FD frames on vcan0 and a SocketCAN receiver decodes them back.
+# (nano-ros's udp frame driver and its `nros dev can-gateway` are tested in
+# nano-ros, and on the FVP by test/run-fvp-tap-tunnel.sh.) The build runs here; the tests run in a network namespace of
 # their own (scripts/run-in-netns.sh): a docker container with NET_ADMIN on a
 # dev box, the job container on CI (ASI_NETNS_DIRECT=1). No sudo, no
 # password, and the host's own vcan0 is never touched.
@@ -28,11 +28,9 @@ echo "FreeRTOS POSIX SocketCAN vcan roundtrip (classic + CAN-FD)"
 # vcan0 made inside it (scripts/run-in-netns.sh): the vcan roundtrip changes
 # vcan0's MTU (the CAN-FD fail-closed check), which needs CAP_NET_ADMIN over
 # it.
-echo "SocketCAN vcan roundtrip + UDP tunnel gateway -> vcan roundtrip (vcan0 in a network namespace of its own)"
+echo "SocketCAN vcan roundtrip (vcan0 in a network namespace of its own)"
 "${ROOT_DIR}/scripts/run-in-netns.sh" --vcan --root -- bash -c '
   set -e
   actuation_module/test/run-vcan-roundtrip.sh "$1"
   echo "vcan roundtrip OK"
-  actuation_module/test/run-udp-tunnel-roundtrip.sh
-  echo "UDP tunnel vcan roundtrip OK"
 ' run-vcan "${BUILD_ROOT}/can_vcan_sender"

@@ -4,7 +4,7 @@
 #
 # asi_common's Kconfig symbols: the Safety Island application's settings that
 # asi_common's Zephyr headers and sources read (the CAN
-# output path and its transport, the interface addresses). The real-time
+# output path, the interface addresses). The real-time
 # evaluation's thread report and trace ring are nano-ros knobs
 # (knobs.zephyr.*). asi_common is a Zephyr module
 # (zephyr/module.yml), so the symbols reach every application whose image
@@ -14,44 +14,16 @@
 
 config CONTROL_CMD_CAN_OUTPUT
 	bool "Build the CAN control-command output"
+	select CAN if !NROS_CAN_UDP
 	help
-	  Compile the CAN output path, over the transport chosen below, into
-	  the image. Where the commands go at run time (DDS_ONLY, CAN_ONLY or
-	  DDS_AND_CAN) is the launch arg control_output, which reaches the
-	  node as a parameter. Without this symbol a CAN mode has no backend:
+	  Compile the CAN output path into the image. Its frames go through
+	  nano-ros's CAN frame driver: Zephyr's CAN API (chosen
+	  zephyr,canbus) on an image with a controller, or nano-ros's udp
+	  backend on an image whose system.toml states [image.<id>.can]
+	  driver = "udp" (the FVP, which has no CAN controller; a host
+	  gateway, nros dev can-gateway, puts the frames on a bus). Where
+	  the commands go at run time (DDS_ONLY, CAN_ONLY or DDS_AND_CAN) is
+	  the launch arg control_output, which reaches the node as a
+	  parameter. Without this symbol a CAN mode has no backend:
 	  nano-ros's fail-loud defaults are linked and the output's init
 	  fails (ENOTSUP).
-
-choice CONTROL_CMD_CAN_TRANSPORT
-	prompt "CAN control-command transport"
-	default CONTROL_CMD_CAN_TRANSPORT_NATIVE
-	depends on CONTROL_CMD_CAN_OUTPUT
-	help
-	  Native CAN requires zephyr,canbus. The UDP tunnel does not.
-
-config CONTROL_CMD_CAN_TRANSPORT_NATIVE
-	bool "Native CAN controller"
-	select CAN
-	help
-	  Use chosen zephyr,canbus (S32Z hardware or FVP loopback tests).
-
-config CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL
-	bool "UDP tunnel over TAP"
-	select NET_IPV4
-	select NET_UDP
-	help
-	  One 48-byte UDP datagram per three-frame command. Does not
-	  select CAN and does not require zephyr,canbus.
-
-endchoice
-
-config CONTROL_CMD_CAN_TUNNEL_PEER
-	string "UDP tunnel peer IPv4 address"
-	default "192.168.10.1"
-	depends on CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL
-
-config CONTROL_CMD_CAN_TUNNEL_PORT
-	int "UDP tunnel peer UDP port"
-	default 5555
-	range 1 65535
-	depends on CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL

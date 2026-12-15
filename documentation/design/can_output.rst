@@ -38,8 +38,10 @@ classic / FD choice. Whether an image can send CAN at all:
 - ``zephyr-fvp``: no backend (``CONFIG_CONTROL_CMD_CAN_OUTPUT`` and
   ``CONFIG_CAN`` off): nano-ros's fail-loud defaults, so a CAN mode fails at
   init. The tap
-  network's ``--can-output-test`` program builds it over the UDP tunnel, the
-  island's own driver (``asi_common/src/zephyr/can_udp_tunnel_driver.cpp``).
+  network's ``--can-output-test`` program builds it over nano-ros's udp
+  frame-driver backend (``[image.can-output-fvp-tap.can] driver = "udp"``):
+  one frame per datagram to the host, where ``nros dev can-gateway`` puts it
+  on a SocketCAN interface.
 - ``zephyr-s32z``: built (native CAN, nano-ros's Zephyr backend).
 - ``freertos-posix``: built, on nano-ros's SocketCAN backend. The image names
   its device, ``[image.freertos-posix.can] device = "vcan0"`` in

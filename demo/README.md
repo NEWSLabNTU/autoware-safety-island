@@ -167,8 +167,10 @@ west build -d build/zephyr-fvp-tap --target run
 
 ## Zephyr FVP CAN to CARLA (TAP UDP)
 
-FVP has no host-reachable CAN IP. Classic frames reach `vcan0` as one UDP
-datagram per command. Details: `demo/can_tunnel_bridge/README.md`.
+FVP has no host-reachable CAN IP. An image whose system.toml states
+`[image.<id>.can] driver = "udp"` sends each frame as one UDP datagram
+(nano-ros's udp frame-driver backend), and `nros dev can-gateway` puts it on
+`vcan0`.
 
 ```bash
 sudo ip tuntap add dev tap0 mode tap user "$(id -un)" 2>/dev/null || true
@@ -178,13 +180,13 @@ sudo ip link add vcan0 type vcan
 sudo ip link set up vcan0
 
 ./build.sh --platform zephyr-fvp --network tap -d build/zephyr-fvp-tap
-python3 demo/can_tunnel_bridge/gateway.py --bind 192.168.10.1 --port 5555
+nros dev can-gateway --listen 192.168.10.1:5555 --image 192.168.10.2:5555 --can vcan0
 west build -d build/zephyr-fvp-tap --target run
 python3 demo/can_carla_bridge/bridge.py --interface vcan0 --timeout 5 --ego-role ego_vehicle
 ```
 
 The `fvp-tap` controller image publishes on DDS only (`build.sh` has no
-`--control-output`), so nothing reaches the gateway yet. The tunnel runs in
+`--control-output`), so nothing reaches the gateway yet. The udp path runs in
 the tap network's CAN output test image
 (`can_output_test_bringup:can-output-fvp-tap`):
 `.github/scripts/run-zephyr-fvp-tap-ci.sh`.

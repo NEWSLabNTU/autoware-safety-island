@@ -8,8 +8,7 @@
 #   asi_common   headers (common/, platform/, and the message umbrella
 #                autoware/autoware_msgs/messages.hpp), the newlib pthread
 #                shim on arm-none-eabi, and the support sources of each
-#                platform (Zephyr: the FVP's CAN UDP tunnel driver and the
-#                Kconfig-gated diagnostics; bare-metal FreeRTOS: the board
+#                platform (bare-metal FreeRTOS: the board
 #                wall-clock hook). It defines no platform macro: the
 #                headers and sources key off nano-ros's and the board's own
 #                facts (phase-15 P8). The wall clock is nano-ros's on
@@ -69,20 +68,12 @@ endif()
 # CONFIG_CAN is on; nano-ros's weak fail-loud defaults elsewhere (open returns
 # ENOTSUP); the census mock in a census or metadata-probe host build. On
 # Zephyr, CONFIG_CONTROL_CMD_CAN_OUTPUT still says whether the image carries a
-# backend (CONFIG_CAN or the UDP tunnel). The launch arg control_output says
+# backend (CONFIG_CAN, or nano-ros's udp backend on an image whose
+# [image.<id>.can] says driver = "udp"). The launch arg control_output says
 # whether the output is used.
 
 # --- Support sources ---------------------------------------------------------
 if(_asi_zephyr)
-  # The FVP has no CAN controller: its CAN output is the island's UDP tunnel
-  # (one 48-byte datagram per three-frame command), the strong
-  # nros_platform_can_* symbols of this source. An object of `app`, as the
-  # frame driver's board hook asks (RFC-0132 D3); CONFIG_CAN is off then, so
-  # nano-ros's Zephyr backend is not linked beside it.
-  if(CONFIG_CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL)
-    target_sources(app PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/src/zephyr/can_udp_tunnel_driver.cpp")
-  endif()
   # The thread-statistics report and the RAM trace ring are nano-ros's
   # (knobs.zephyr.thread_stats_period_ms, knobs.zephyr.trace_ring_bytes).
   target_link_libraries(app PRIVATE asi_common)

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # FVP TAP UDP -> gateway -> vcan0. Exit 77 if tap/vcan cannot be set up.
 #
+# The image has no CAN controller: nano-ros's udp frame-driver backend sends
+# each frame as one datagram to 192.168.10.1:5555, and `nros dev can-gateway`
+# puts it on vcan0, where a decoder must accept one control command.
+#
 # Run it with no password through scripts/run-in-netns.sh, which makes tap0
 # and vcan0 in a container's own network namespace:
 #
@@ -111,10 +115,23 @@ fi
 accepted_file="$(mktemp)"
 gateway_log="$(mktemp)"
 fvp_log="$(mktemp)"
-python3 "${ROOT_DIR}/demo/can_tunnel_bridge/gateway.py" \
-  --bind 192.168.10.1 --port 5555 --interface "${IFACE}" \
+# The image's [image.can-output-fvp-tap.can] row: peer 192.168.10.1, port
+# 5555, local_port 5555 (the default) on its tap address 192.168.10.2.
+"${NROS_CLI}" dev can-gateway --listen 192.168.10.1:5555 \
+  --image 192.168.10.2:5555 --can "${IFACE}" \
   >"${gateway_log}" 2>&1 &
 gateway_pid=$!
+# Up once its banner is out.
+for _ in $(seq 1 50); do
+  grep -qF -- '<->' "${gateway_log}" 2>/dev/null && break
+  kill -0 "${gateway_pid}" 2>/dev/null || break
+  sleep 0.1
+done
+if ! grep -qF -- '<->' "${gateway_log}" 2>/dev/null; then
+  echo "nros dev can-gateway did not start" >&2
+  cat "${gateway_log}" >&2
+  exit 1
+fi
 
 python3 - "${ROOT_DIR}" "${IFACE}" "${accepted_file}" "${COLLECTOR_TIMEOUT_SECONDS}" <<'PY' &
 import os
@@ -208,4 +225,4 @@ if [ "${accepted}" -lt 1 ]; then
 fi
 
 grep "nros run: matched" "${fvp_log}" || true
-echo "FVP TAP UDP tunnel roundtrip OK (${accepted} command(s))"
+echo "FVP TAP CAN over UDP roundtrip OK (${accepted} command(s))"

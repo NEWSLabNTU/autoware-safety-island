@@ -119,30 +119,24 @@ or by hand:
   $ ./build.sh --platform freertos-posix --can-output-test -d build/freertos-posix-can
   $ scripts/run-in-netns.sh --vcan --root -- \
       actuation_module/test/run-vcan-roundtrip.sh build/freertos-posix-can/can_vcan_sender
-  $ scripts/run-in-netns.sh --vcan --root -- \
-      actuation_module/test/run-udp-tunnel-roundtrip.sh
 
 On ``freertos-posix``, ``--can-output-test`` builds the controller image and,
 beside it, ``can_vcan_sender``: the island's encoder through nano-ros's
 SocketCAN backend of ``<nros/platform_can.h>``. The sender emits one classic
 batch and one CAN-FD frame on ``vcan0``; the Python decoder receives and
 checks both; then, with ``vcan0`` at the classic MTU, CAN-FD init must fail
-closed. ``--root`` because that check changes ``vcan0``'s MTU. The UDP
-roundtrip sends a tunnelled batch to the host gateway
-(``demo/can_tunnel_bridge/gateway.py``), which puts it on ``vcan0`` for the
-decoder. Run outside a namespace, the scripts still fall back to
-``unshare -rn`` and exit 77 when neither works. CI runs both in the
+closed. ``--root`` because that check changes ``vcan0``'s MTU. Run outside a
+namespace, the script still falls back to ``unshare -rn`` and exits 77 when
+neither works. CI runs it in the
 FreeRTOS POSIX job, whose container has ``NET_ADMIN`` (``ASI_NETNS_DIRECT=1``:
 the job container is the namespace).
 
-Python decoder golden vectors and UDP tunnel pack/unpack (no ``vcan``,
-no ``python-can``, no CARLA):
+Python decoder golden vectors (no ``vcan``, no ``python-can``, no CARLA):
 
 .. code-block:: console
 
   $ python3 demo/can_carla_bridge/test_decoder.py
   $ python3 demo/can_carla_bridge/test_bridge.py
-  $ python3 demo/can_tunnel_bridge/test_datagram.py
 
 The closed-loop deployment contract check runs in Open AD Kit PR #146:
 
@@ -150,7 +144,7 @@ The closed-loop deployment contract check runs in Open AD Kit PR #146:
 
   $ python3 deployments/safety-island-carla-simulation/test_contract.py
 
-Zephyr FVP TAP UDP tunnel (phase-15 P10; needs the FVP):
+Zephyr FVP TAP, CAN over UDP (phase-15 P10; needs the FVP):
 
 .. code-block:: console
 
@@ -168,8 +162,9 @@ or by hand:
 The program is the image ``can_output_test_bringup:can-output-fvp-tap``
 (``actuation_module/src/can_output_test_bringup/system.toml``): the
 controller's tap network (``net-fvp-tap.toml``, ``prj-fvp-tap.conf``) plus
-``CAN_ONLY`` over the UDP tunnel (``output_can_only.conf``,
-``can_udp_tunnel.conf``), and ``run.nic = { tap = "tap0" }`` for the model.
+``CAN_ONLY`` (``output_can_only.conf``) over nano-ros's udp frame-driver
+backend (``[image.can-output-fvp-tap.can] driver = "udp"``, peer
+``192.168.10.1:5555``), and ``run.nic = { tap = "tap0" }`` for the model.
 ``build.sh --network tap --can-output-test`` refuses and names it. ``--tap``
 makes ``tap0`` (owned by the calling user, ``192.168.10.1/24``, up) in the
 namespace; the script boots the image with ``nros run ... --expect "CAN

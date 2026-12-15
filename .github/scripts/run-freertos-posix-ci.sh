@@ -153,10 +153,6 @@ echo "CAN bridge checks OK"
 echo "Phase 6 - Bridge contract (bridge-config.yaml vs topics.rst, cyclonedds-domain2.xml)"
 python3 "${ROOT_DIR}/.github/scripts/check-bridge-contract.py"
 
-echo "Phase 7 - CAN UDP tunnel pack/unpack"
-python3 "${ROOT_DIR}/demo/can_tunnel_bridge/test_datagram.py"
-echo "CAN UDP datagram tests OK"
-
 # The rosbag replay (upstream AWF #77, ported to the nano-ros image): the
 # recorded follower inputs go into the Phase 1 controller over DDS, its
 # control_cmd is compared with Autoware's own follower for the same bag, and

@@ -125,7 +125,6 @@ Privilege-free (no CARLA):
 
   $ python3 demo/can_carla_bridge/test_decoder.py
   $ python3 demo/can_carla_bridge/test_bridge.py
-  $ python3 demo/can_tunnel_bridge/test_datagram.py
 
 The deployment contract test lives in Open AD Kit:
 
@@ -139,7 +138,11 @@ Zephyr FVP TAP
 
 Same open-loop and closed-loop host demos, with Safety Island on
 ``zephyr-fvp --network tap`` instead of ``freertos-posix``. Frames still
-land on ``vcan0``. Native FVP CAN stays loopback-only.
+land on ``vcan0``: the FVP has no CAN controller, so an image whose
+``system.toml`` states ``[image.<id>.can] driver = "udp"`` sends each frame as
+one UDP datagram (nano-ros's udp frame-driver backend), and
+``nros dev can-gateway`` puts it on ``vcan0``. Native FVP CAN stays
+loopback-only.
 
 .. code-block:: console
 
@@ -148,14 +151,15 @@ land on ``vcan0``. Native FVP CAN stays loopback-only.
   $ sudo ip link set dev tap0 up
   $ sudo ip link add vcan0 type vcan
   $ sudo ip link set up vcan0
-  $ python3 demo/can_tunnel_bridge/gateway.py --bind 192.168.10.1 --port 5555
+  $ nros dev can-gateway --listen 192.168.10.1:5555 --image 192.168.10.2:5555 \
+      --can vcan0
   $ ./build.sh --platform zephyr-fvp --network tap -d build/zephyr-fvp-tap
   $ west build -d build/zephyr-fvp-tap --target run
   $ python3 demo/can_carla_bridge/bridge.py --interface vcan0 --timeout 5 \
       --ego-role ego_vehicle
 
 The ``fvp-tap`` controller image publishes on DDS only, so nothing reaches
-the gateway yet (see the note at the top). The UDP tunnel runs in the
+the gateway yet (see the note at the top). The udp path runs in the
 ``--can-output-test`` program on the tap network
 (``actuation_module/test/run-fvp-tap-tunnel.sh``, :doc:`testing`).
 
