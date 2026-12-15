@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <!--
+    Pure declarative, as controller_bringup: package.xml, system.toml and
+    launch/ (the launch file and its contract).
+  -->
+  <name>dds_pub_test_bringup</name>
+  <version>0.1.0</version>
+  <description>
+    Bringup pkg for the dds pub test image: launches asi_dds_pub_test::DdsPubTest
+    (src/asi_tests/asi_dds_pub_test) on each board that runs it.
+  </description>
+  <maintainer email="d10922013@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>asi_dds_pub_test</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

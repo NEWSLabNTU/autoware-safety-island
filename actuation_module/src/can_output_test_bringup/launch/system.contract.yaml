@@ -1,0 +1,15 @@
+# Copyright (c) 2026, NEWSLab NTU.
+# SPDX-License-Identifier: Apache-2.0
+#
+# Node interface contract for system.launch.xml (can_output_test_bringup).
+
+version: 1
+
+nodes:
+  can_output_test:
+    paths:
+      on_timer:
+        trigger: { timer: { rate: 5Hz } }
+        output: []
+
+topics: {}
