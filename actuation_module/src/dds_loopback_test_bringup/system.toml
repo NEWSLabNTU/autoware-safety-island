@@ -62,6 +62,7 @@ os_config = [
   "../controller_bringup/zephyr/prj-trace-stats.conf",
 ]
 knobs.memory.heap_bytes = 8388608
+knobs.zephyr.thread_stats_period_ms = 10000
 
 # The host image the census builds and runs to count the component's
 # entities for every cross image above (the same launch file, on nano-ros's

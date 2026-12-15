@@ -269,6 +269,7 @@ os_config = [
 knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
+knobs.zephyr.thread_stats_period_ms = 10000
 
 # CTF tracing streamed to uart1, plus the Layer 1 statistics (build.sh --trace).
 [image.fvp-trace]
@@ -285,6 +286,7 @@ knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
 knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # CTF into an overwrite-oldest RAM ring (build.sh --trace-ring). The ring
@@ -304,6 +306,9 @@ knobs.memory.heap_bytes = 8388608
 knobs.clock.source = "sntp,platform"
 knobs.sntp.server = "216.239.35.0"
 knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
+knobs.zephyr.trace_ring_bytes = 65536
+knobs.zephyr.trace_ring_autodump_s = 25
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
 # The four tap images are one host built four ways, never booted together:
@@ -351,6 +356,7 @@ knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
 knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
 
 # [image.fvp-trace] on the TAP network.
@@ -375,6 +381,7 @@ knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
 knobs.clock.sntp_resync_stack_bytes = 8192
 knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 
@@ -401,6 +408,9 @@ knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
 knobs.clock.sntp_resync_stack_bytes = 8192
 knobs.trace.callbacks = true
+knobs.zephyr.thread_stats_period_ms = 10000
+knobs.zephyr.trace_ring_bytes = 65536
+knobs.zephyr.trace_ring_autodump_s = 25
 run.nic = { tap = "tap0" }
 run.fvp.params = ["bp.pl011_uart1.out_file=trace.ctf"]
 

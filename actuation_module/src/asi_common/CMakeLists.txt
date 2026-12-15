@@ -83,20 +83,8 @@ if(_asi_zephyr)
     target_sources(app PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/src/zephyr/can_udp_tunnel_driver.cpp")
   endif()
-  # Real-time evaluation Layer 1: the periodic statistics reporter,
-  # self-registering through K_THREAD_DEFINE.
-  if(CONFIG_ASI_THREAD_STATS_REPORT)
-    target_sources(app PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/src/common/diag/thread_stats_report.c")
-  endif()
-  # The overwrite-oldest tracing backend. TRACING_BACKEND_DEFINE() lives in
-  # Zephyr's private tracing include directory; there is no public header for
-  # an out-of-tree backend.
-  if(CONFIG_ASI_TRACE_RING)
-    target_sources(app PRIVATE
-      "${CMAKE_CURRENT_SOURCE_DIR}/src/common/diag/trace_ring_backend.c")
-    target_include_directories(app PRIVATE ${ZEPHYR_BASE}/subsys/tracing/include)
-  endif()
+  # The thread-statistics report and the RAM trace ring are nano-ros's
+  # (knobs.zephyr.thread_stats_period_ms, knobs.zephyr.trace_ring_bytes).
   target_link_libraries(app PRIVATE asi_common)
 elseif(_asi_newlib_cross)
   # nano-ros's `board` wall-clock hook (nros_board_wall_clock_ns), which the
