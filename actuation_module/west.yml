@@ -29,7 +29,13 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-13: b4d6b0d14a, the dated nightly nros-nightly-2026-12-13
+    # ON main, 2026-12-15: f432ad83ad, the dated nightly nros-nightly-2026-12-15
+    # (164 commits past b4d6b0d14a). Brings the RAM trace ring and the
+    # thread-stats report as image knobs (#6199, 652c22c3bc), so the island's
+    # own diag copies are gone, and the CAN frame driver's udp backend (#6198,
+    # ea20dc17b2) the CAN tunnel will move onto. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-13: b4d6b0d14a, the dated nightly nros-nightly-2026-12-13
     # (470 commits past cffca7e61a). Brings rclcpp::can::Bus and the weak CAN
     # frame-driver defaults on every Zephyr image without CONFIG_CAN (#6494,
     # issue #6201), so the island's can_platform.hpp is gone. The s32z270
@@ -414,7 +420,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: b4d6b0d14a3f45b224ab790c1248bfc095fd2662
+      revision: f432ad83ad1bdce5436e19c23464576759dc6d41
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
