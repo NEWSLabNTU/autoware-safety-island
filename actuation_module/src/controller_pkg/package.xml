@@ -1,0 +1,67 @@
+<?xml version="1.0"?>
+<package format="3">
+  <!--
+    Phase 2.A — nano-ros Node pkg for ASI's trajectory-follower control
+    node. The pkg directory name (`controller_pkg`) IS the pkg name and
+    matches the registered class `controller_pkg::Controller`, satisfying
+    nano-ros's `<pkg-dir>::<UserClass>` identity rule (gap I1).
+
+    Node identity (name + topics) is declared in
+    include/controller_pkg/node_identity.hpp (gaps I2/I3); the RFC-0044
+    component registration (NROS_COMPONENT, shape:"rclcpp") is in
+    src/controller.cpp, wired by nano_ros_node_register() in CMakeLists.txt
+    (Phase 2.C / 242.5).
+  -->
+  <name>controller_pkg</name>
+  <version>0.1.0</version>
+  <description>
+    ASI trajectory-follower control node (controller_pkg::Controller),
+    carried as a nano-ros Node pkg. Wraps the vendored autoware
+    trajectory_follower_node controller; runs MPC lateral + PID
+    longitudinal control and publishes /control/trajectory_follower/control_cmd.
+  </description>
+  <maintainer email="d10922013@csie.ntu.edu.tw">NEWSLab NTU</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>nros</depend>
+  <!-- The platform layer (logger, clock, CAN, network, platform defines). -->
+  <depend>asi_common</depend>
+  <!--
+    The vendored Autoware packages (src/autoware), as upstream
+    autoware_trajectory_follower_node <depend>s on them (its autoware_utils
+    is autoware_universe_utils here).
+  -->
+  <depend>autoware_motion_utils</depend>
+  <depend>autoware_mpc_lateral_controller</depend>
+  <depend>autoware_pid_longitudinal_controller</depend>
+  <depend>autoware_trajectory_follower_base</depend>
+  <depend>autoware_universe_utils</depend>
+  <depend>autoware_vehicle_info_utils</depend>
+
+  <!--
+    The message packages the controller uses. nano-ros generates each from
+    its <depend>: the upstream ones from the ROS / Autoware install, the two
+    supervision packages from src/ in this workspace. Field bounds live in
+    actuation_module/nros-codegen.toml. asi_common's umbrella
+    autoware/autoware_msgs/messages.hpp re-exposes the types under ASI's
+    legacy ...Msg names.
+  -->
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>autoware_adapi_v1_msgs</depend>
+  <depend>autoware_control_msgs</depend>
+  <depend>autoware_planning_msgs</depend>
+  <depend>autoware_vehicle_msgs</depend>
+  <depend>tier4_debug_msgs</depend>
+  <depend>visionpilot_msgs</depend>
+  <depend>safety_island_msgs</depend>
+
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

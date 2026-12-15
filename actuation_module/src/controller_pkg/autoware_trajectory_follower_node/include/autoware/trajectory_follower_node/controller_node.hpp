@@ -37,14 +37,13 @@
 #include <utility>
 #include <vector>
 
-#include "common/node/node.hpp"
+// nano-ros port (RFC-0044): the vendored controller is base-swapped off the
+// legacy `common/node` DDS shim onto `rclcpp::Node`, the rclcpp-faithful
+// IS-A-node base: identity in the ctor, typed member-callback
+// subscriptions, value-returning parameter facade. The MPC/PID control math
+// and the supervision logic (vp_si_control_contract) are untouched.
+#include <rclcpp/rclcpp.hpp>
 #include "autoware/autoware_msgs/messages.hpp"
-
-// SI_STOP deceleration when the stop_decel_mps2 parameter is unset. A target
-// that loads no node parameters (the X5H) selects its value at build time.
-#ifndef SI_DEFAULT_STOP_DECEL_MPS2
-#define SI_DEFAULT_STOP_DECEL_MPS2 1.5f
-#endif
 
 namespace autoware::motion::control
 {
@@ -60,28 +59,41 @@ namespace trajectory_follower = ::autoware::motion::control::trajectory_follower
 
 /// \classController
 /// \brief The node class used for generating longitudinal control commands (velocity/acceleration)
-class TRAJECTORY_FOLLOWER_PUBLIC Controller : public Node
+class TRAJECTORY_FOLLOWER_PUBLIC Controller : public rclcpp::Node
 {
 public:
-  explicit Controller(const StartupConfig & config);
+  /// RFC-0044 construct-with-handle ctor: the generated entry placement-news
+  /// this node with the executor-bound handle *after* `rclcpp::init_in`; the body
+  /// creates all entities and declares params. The startup selection
+  /// (StartupConfig) is read from launch-seeded node parameters, see
+  /// startupConfigFromParameters().
+  explicit Controller(rclcpp::NodeHandle handle);
   virtual ~Controller() {}
 
 private:
+  // Initialized from node parameters in the ctor's member-init list; the
+  // rclcpp::Node base (which owns declare_parameter) is constructed first.
   const StartupConfig startup_config_;
 
   std::shared_ptr<trajectory_follower::LongitudinalControllerBase> longitudinal_controller_;
   std::shared_ptr<trajectory_follower::LateralControllerBase> lateral_controller_;
 
-  // Subscribers
-  static void callbackSteeringStatus(const SteeringReportMsg* msg, void* arg);
-  static void callbackOperationModeState(const OperationModeStateMsg* msg, void* arg);
-  static void callbackOdometry(const OdometryMsg* msg, void* arg);
-  static void callbackAcceleration(const AccelWithCovarianceStampedMsg* msg, void* arg);
-  static void callbackTrajectory(const TrajectoryMsg_Raw* msg, void* arg);
-  static void callbackDrivingReference(const DrivingReferenceMsg* msg, void* arg);
-  static void callbackDrivingCommand(const DrivingCommandMsg* msg, void* arg);
-  static void callbackReenable(const BoolMsg* msg, void* arg);
-  static void callbackHeartbeat(const Float64StampedMsg* msg, void* arg);
+  // The startup selection, read once from node parameters before any
+  // subscription is created (the nros twin of StartupConfig::fromEnvironment:
+  // the deployment's launch file owns it). Invalid values are fatal.
+  StartupConfig startupConfigFromParameters();
+
+  // Subscribers -- `void on_X(const Msg&)`, wired via upstream's
+  // create_subscription<Msg>(topic, qos, callback) with a `[this]` lambda.
+  void on_steering_status(const SteeringReportMsg& msg);
+  void on_operation_mode_state(const OperationModeStateMsg& msg);
+  void on_odometry(const OdometryMsg& msg);
+  void on_acceleration(const AccelWithCovarianceStampedMsg& msg);
+  void on_trajectory(const TrajectoryMsg_Raw& msg);
+  void on_driving_reference(const DrivingReferenceMsg& msg);
+  void on_driving_command(const DrivingCommandMsg& msg);
+  void on_reenable(const BoolMsg& msg);
+  void on_heartbeat(const Float64StampedMsg& msg);
 
   // Current Data
   TrajectoryMsg current_trajectory_;
@@ -105,13 +117,19 @@ private:
   bool has_accel_ = false;
   bool has_operation_mode_ = false;
 
-  // Publishers
-  std::shared_ptr<Publisher<ControlMsg>> control_cmd_pub_;
-  common::can::ControlCommandOutputMode output_mode_{common::can::configured_control_command_output_mode()};
+  // The control timer runs in its OWN callback group (RFC-0047) so the
+  // deployment can bind it to a real-time tier ([tasks.control] + group_tasks
+  // in controller_bringup/system.toml); the subscriptions stay in the node's
+  // default context, so input deserialization cannot stall the control period.
+
+  // Publishers -- upstream's `rclcpp::Publisher<M>::SharedPtr` members, assigned
+  // from create_publisher<M>(topic) in the ctor.
+  rclcpp::Publisher<ControlMsg>::SharedPtr control_cmd_pub_;
+  common::can::ControlCommandOutputMode output_mode_{common::can::default_control_command_output_mode()};
   std::shared_ptr<common::can::ControlCommandCanOutput> can_output_;
-  std::shared_ptr<Publisher<Float64StampedMsg>> pub_processing_time_lat_ms_;
-  std::shared_ptr<Publisher<Float64StampedMsg>> pub_processing_time_lon_ms_;
-  std::shared_ptr<Publisher<ApprovedRequestMsg>> approved_request_pub_;
+  rclcpp::Publisher<Float64StampedMsg>::SharedPtr pub_processing_time_lat_ms_;
+  rclcpp::Publisher<Float64StampedMsg>::SharedPtr pub_processing_time_lon_ms_;
+  rclcpp::Publisher<ApprovedRequestMsg>::SharedPtr approved_request_pub_;
 
   // -------------------------------------------------------------------
   // Supervision (vp_si_control_contract, Safety Island issues #63/#64/#65)
@@ -126,7 +144,8 @@ private:
 
   // Per-source arrival-age timeouts (SI system clock; never message stamps —
   // the selected sources carry CARLA sim time, and the VP command carries the
-  // VP host clock). Defaults follow the measured proposal in SI #62:
+  // VP host clock). The values (trajectory_follower_node.param.yaml) follow the
+  // measured proposal in SI #62:
   //  - candidate (trajectory in SI_CONTROL, DrivingCommand in VP_CONTROL):
   //    1.0 s — the VP output maximum gap is 627–682 ms measured on the CARLA
   //    rig, so 0.5 s would false-trip;
@@ -162,11 +181,9 @@ private:
 
   // SI_STOP acceleration demand (m/s^2, signed negative requested via
   // StopControl): the actuator realizes the explicit stop without deciding.
-  float stop_decel_mps2_ = SI_DEFAULT_STOP_DECEL_MPS2;
+  float stop_decel_mps2_ = 1.5f;
   // Fresh ego speed and monotonic time at the latch: the SI_STOP ramp origin.
   supervision::StopRamp stop_ramp_;
-  // X5H rpmsg-si fault event count already latched (si_channel_fault_events()).
-  unsigned si_fault_events_seen_ = 0;
 
   supervision::SourceWatch watch_heartbeat_;
   supervision::SourceWatch watch_steering_;
@@ -215,14 +232,13 @@ private:
   void publishApprovedRequest(
     supervision::Decision decision, supervision::SelectedSource source,
     const ControlMsg & control);
-  void publishSiStop(double wall_now);
+  void publishSiStop();
   void publishHold();
   // The conservative stopped payload shared by SI_STOP and HOLD: the stop
   // deceleration, the last known steering (from the last approved command,
   // else the vehicle's steering report, else 0), and velocity 0, or under
   // SI_STOP the speed ramp from the ego speed at the latch.
-  // `wall_now` is Clock::now() and only stamps the message.
-  ControlMsg stoppedPayload(double wall_now) const;
+  ControlMsg stoppedPayload() const;
   // True once odometry, acceleration, steering and operation mode have each
   // arrived at least once.
   bool feedbackSeen() const;
@@ -244,6 +260,7 @@ private:
 
   //
   void callbackTimerControl();
+  rclcpp::TimerBase::SharedPtr timer_control_;
 
   //
   bool processData();
@@ -260,7 +277,7 @@ private:
 
   //
   void publishProcessingTime(
-    const double t_ms, const std::shared_ptr<Publisher<Float64StampedMsg>> pub);
+    const double t_ms, rclcpp::Publisher<Float64StampedMsg>::SharedPtr & pub);
 
   //
   StopWatch<std::chrono::milliseconds> stop_watch_;
