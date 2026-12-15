@@ -27,12 +27,12 @@
 
 #include "common/logger/logger.hpp"
 #include "common/clock/clock.hpp"
-#include "common/actuation_param_profile.h"
 using namespace common::logger;
 
 namespace autoware::motion::control::pid_longitudinal_controller
 {
-PidLongitudinalController::PidLongitudinalController(Node & node)
+PidLongitudinalController::PidLongitudinalController(rclcpp::Node & node)
+: logger_(node.get_logger()), clock_(node.get_clock())
 {
   using std::placeholders::_1;
 
@@ -46,102 +46,102 @@ PidLongitudinalController::PidLongitudinalController(Node & node)
     autoware::vehicle_info_utils::VehicleInfoUtils(node).getVehicleInfo().front_overhang_m;
 
   // parameters for delay compensation
-  m_delay_compensation_time = node.declare_parameter<double>("delay_compensation_time", 0.17);  // [s]
+  m_delay_compensation_time = node.declare_parameter<double>("delay_compensation_time");  // [s]
 
   // parameters to enable functions
-  m_enable_smooth_stop = node.declare_parameter<bool>("enable_smooth_stop", true);
-  m_enable_overshoot_emergency = node.declare_parameter<bool>("enable_overshoot_emergency", true);
+  m_enable_smooth_stop = node.declare_parameter<bool>("enable_smooth_stop");
+  m_enable_overshoot_emergency = node.declare_parameter<bool>("enable_overshoot_emergency");
   m_enable_large_tracking_error_emergency =
-    node.declare_parameter<bool>("enable_large_tracking_error_emergency", true);
-  m_enable_slope_compensation = node.declare_parameter<bool>("enable_slope_compensation", true);
+    node.declare_parameter<bool>("enable_large_tracking_error_emergency");
+  m_enable_slope_compensation = node.declare_parameter<bool>("enable_slope_compensation");
   m_enable_keep_stopped_until_steer_convergence =
-    node.declare_parameter<bool>("enable_keep_stopped_until_steer_convergence", true);
+    node.declare_parameter<bool>("enable_keep_stopped_until_steer_convergence");
 
   // parameters for state transition
   {
     auto & p = m_state_transition_params;
     // drive
-    p.drive_state_stop_dist = node.declare_parameter<double>("drive_state_stop_dist", 0.5);  // [m]
+    p.drive_state_stop_dist = node.declare_parameter<double>("drive_state_stop_dist");  // [m]
     p.drive_state_offset_stop_dist =
-      node.declare_parameter<double>("drive_state_offset_stop_dist", 1.0);  // [m]
+      node.declare_parameter<double>("drive_state_offset_stop_dist");  // [m]
     // stopping
-    p.stopping_state_stop_dist = node.declare_parameter<double>("stopping_state_stop_dist", 0.5);  // [m]
+    p.stopping_state_stop_dist = node.declare_parameter<double>("stopping_state_stop_dist");  // [m]
     p.stopped_state_entry_duration_time =
-      node.declare_parameter<double>("stopped_state_entry_duration_time", 0.1);  // [s]
+      node.declare_parameter<double>("stopped_state_entry_duration_time");  // [s]
     // stop
-    p.stopped_state_entry_vel = node.declare_parameter<double>("stopped_state_entry_vel", 0.01);  // [m/s]
+    p.stopped_state_entry_vel = node.declare_parameter<double>("stopped_state_entry_vel");  // [m/s]
     p.stopped_state_entry_acc =
-      node.declare_parameter<double>("stopped_state_entry_acc", 0.1);  // [m/s²]
+      node.declare_parameter<double>("stopped_state_entry_acc");  // [m/s²]
 
     // emergency
     p.emergency_state_overshoot_stop_dist =
-      node.declare_parameter<double>("emergency_state_overshoot_stop_dist", 1.5);  // [m]
+      node.declare_parameter<double>("emergency_state_overshoot_stop_dist");  // [m]
     p.emergency_state_traj_trans_dev =
-      node.declare_parameter<double>("emergency_state_traj_trans_dev", 3.0);  // [m]
+      node.declare_parameter<double>("emergency_state_traj_trans_dev");  // [m]
     p.emergency_state_traj_rot_dev =
-      node.declare_parameter<double>("emergency_state_traj_rot_dev", 0.7854);  // [m]
+      node.declare_parameter<double>("emergency_state_traj_rot_dev");  // [m]
   }
 
   // parameters for drive state
   {
     // initialize PID gain
-    const double kp{node.declare_parameter<double>("kp", 1.0)};
-    const double ki{node.declare_parameter<double>("ki", 0.1)};
-    const double kd{node.declare_parameter<double>("kd", 0.0)};
+    const double kp{node.declare_parameter<double>("kp")};
+    const double ki{node.declare_parameter<double>("ki")};
+    const double kd{node.declare_parameter<double>("kd")};
     m_pid_vel.setGains(kp, ki, kd);
 
     // initialize PID limits
-    const double max_pid{node.declare_parameter<double>("max_out", 1.0)};     // [m/s^2]
-    const double min_pid{node.declare_parameter<double>("min_out", -1.0)};     // [m/s^2]
-    const double max_p{node.declare_parameter<double>("max_p_effort", 1.0)};  // [m/s^2]
-    const double min_p{node.declare_parameter<double>("min_p_effort", -1.0)};  // [m/s^2]
-    const double max_i{node.declare_parameter<double>("max_i_effort", 0.3)};  // [m/s^2]
-    const double min_i{node.declare_parameter<double>("min_i_effort", -0.3)};  // [m/s^2]
-    const double max_d{node.declare_parameter<double>("max_d_effort", 0.0)};  // [m/s^2]
-    const double min_d{node.declare_parameter<double>("min_d_effort", 0.0)};  // [m/s^2]
+    const double max_pid{node.declare_parameter<double>("max_out")};     // [m/s^2]
+    const double min_pid{node.declare_parameter<double>("min_out")};     // [m/s^2]
+    const double max_p{node.declare_parameter<double>("max_p_effort")};  // [m/s^2]
+    const double min_p{node.declare_parameter<double>("min_p_effort")};  // [m/s^2]
+    const double max_i{node.declare_parameter<double>("max_i_effort")};  // [m/s^2]
+    const double min_i{node.declare_parameter<double>("min_i_effort")};  // [m/s^2]
+    const double max_d{node.declare_parameter<double>("max_d_effort")};  // [m/s^2]
+    const double min_d{node.declare_parameter<double>("min_d_effort")};  // [m/s^2]
     m_pid_vel.setLimits(max_pid, min_pid, max_p, min_p, max_i, min_i, max_d, min_d);
 
     // set lowpass filter for vel error and pitch
-    const double lpf_vel_error_gain{node.declare_parameter<double>("lpf_vel_error_gain", 0.9)};
+    const double lpf_vel_error_gain{node.declare_parameter<double>("lpf_vel_error_gain")};
     m_lpf_vel_error = std::make_shared<LowpassFilter1d>(0.0, lpf_vel_error_gain);
 
     m_enable_integration_at_low_speed =
-      node.declare_parameter<bool>("enable_integration_at_low_speed", false);
+      node.declare_parameter<bool>("enable_integration_at_low_speed");
     m_current_vel_threshold_pid_integrate =
-      node.declare_parameter<double>("current_vel_threshold_pid_integration", 0.5);  // [m/s]
+      node.declare_parameter<double>("current_vel_threshold_pid_integration");  // [m/s]
 
     m_time_threshold_before_pid_integrate =
-      node.declare_parameter<double>("time_threshold_before_pid_integration", 2.0);  // [s]
+      node.declare_parameter<double>("time_threshold_before_pid_integration");  // [s]
 
     m_enable_brake_keeping_before_stop =
-      node.declare_parameter<bool>("enable_brake_keeping_before_stop", false);         // [-]
-    m_brake_keeping_acc = node.declare_parameter<double>("brake_keeping_acc", -0.2);  // [m/s^2]
+      node.declare_parameter<bool>("enable_brake_keeping_before_stop");         // [-]
+    m_brake_keeping_acc = node.declare_parameter<double>("brake_keeping_acc");  // [m/s^2]
   }
 
   // parameters for smooth stop state
   {
     const double max_strong_acc{
-      node.declare_parameter<double>("smooth_stop_max_strong_acc", -0.5)};  // [m/s^2]
+      node.declare_parameter<double>("smooth_stop_max_strong_acc")};  // [m/s^2]
     const double min_strong_acc{
-      node.declare_parameter<double>("smooth_stop_min_strong_acc", -0.8)};                // [m/s^2]
-    const double weak_acc{node.declare_parameter<double>("smooth_stop_weak_acc", -0.3)};  // [m/s^2]
+      node.declare_parameter<double>("smooth_stop_min_strong_acc")};                // [m/s^2]
+    const double weak_acc{node.declare_parameter<double>("smooth_stop_weak_acc")};  // [m/s^2]
     const double weak_stop_acc{
-      node.declare_parameter<double>("smooth_stop_weak_stop_acc", -0.8)};  // [m/s^2]
+      node.declare_parameter<double>("smooth_stop_weak_stop_acc")};  // [m/s^2]
     const double strong_stop_acc{
-      node.declare_parameter<double>("smooth_stop_strong_stop_acc", -3.4)};  // [m/s^2]
+      node.declare_parameter<double>("smooth_stop_strong_stop_acc")};  // [m/s^2]
 
-    const double max_fast_vel{node.declare_parameter<double>("smooth_stop_max_fast_vel", 0.5)};  // [m/s]
+    const double max_fast_vel{node.declare_parameter<double>("smooth_stop_max_fast_vel")};  // [m/s]
     const double min_running_vel{
-      node.declare_parameter<double>("smooth_stop_min_running_vel", 0.01)};  // [m/s]
+      node.declare_parameter<double>("smooth_stop_min_running_vel")};  // [m/s]
     const double min_running_acc{
-      node.declare_parameter<double>("smooth_stop_min_running_acc", 0.01)};  // [m/s^2]
+      node.declare_parameter<double>("smooth_stop_min_running_acc")};  // [m/s^2]
     const double weak_stop_time{
-      node.declare_parameter<double>("smooth_stop_weak_stop_time", 0.8)};  // [s]
+      node.declare_parameter<double>("smooth_stop_weak_stop_time")};  // [s]
 
     const double weak_stop_dist{
-      node.declare_parameter<double>("smooth_stop_weak_stop_dist", -0.3)};  // [m]
+      node.declare_parameter<double>("smooth_stop_weak_stop_dist")};  // [m]
     const double strong_stop_dist{
-      node.declare_parameter<double>("smooth_stop_strong_stop_dist", -0.5)};  // [m]
+      node.declare_parameter<double>("smooth_stop_strong_stop_dist")};  // [m]
 
     m_smooth_stop.setParams(
       max_strong_acc, min_strong_acc, weak_acc, weak_stop_acc, strong_stop_acc, max_fast_vel,
@@ -151,45 +151,45 @@ PidLongitudinalController::PidLongitudinalController(Node & node)
   // parameters for stop state
   {
     auto & p = m_stopped_state_params;
-    p.vel = node.declare_parameter<double>("stopped_vel", 0.0);  // [m/s]
-    p.acc = node.declare_parameter<double>("stopped_acc", ACTUATION_PARAM_STOPPED_ACC);  // [m/s^2]
+    p.vel = node.declare_parameter<double>("stopped_vel");  // [m/s]
+    p.acc = node.declare_parameter<double>("stopped_acc");  // [m/s^2]
   }
 
   // parameters for emergency state
   {
     auto & p = m_emergency_state_params;
-    p.vel = node.declare_parameter<double>("emergency_vel", 0.0);    // [m/s]
-    p.acc = node.declare_parameter<double>("emergency_acc", ACTUATION_PARAM_EMERGENCY_ACC);    // [m/s^2]
-    p.jerk = node.declare_parameter<double>("emergency_jerk", ACTUATION_PARAM_EMERGENCY_JERK);  // [m/s^3]
+    p.vel = node.declare_parameter<double>("emergency_vel");    // [m/s]
+    p.acc = node.declare_parameter<double>("emergency_acc");    // [m/s^2]
+    p.jerk = node.declare_parameter<double>("emergency_jerk");  // [m/s^3]
   }
 
   // parameters for acc feedback
   {
-    const double lpf_acc_error_gain{node.declare_parameter<double>("lpf_acc_error_gain", 0.98)};
+    const double lpf_acc_error_gain{node.declare_parameter<double>("lpf_acc_error_gain")};
     m_lpf_acc_error = std::make_shared<LowpassFilter1d>(0.0, lpf_acc_error_gain);
-    m_acc_feedback_gain = node.declare_parameter<double>("acc_feedback_gain", 0.0);
+    m_acc_feedback_gain = node.declare_parameter<double>("acc_feedback_gain");
   }
 
   // parameters for acceleration limit
-  m_max_acc = node.declare_parameter<double>("max_acc", 3.0);  // [m/s^2]
-  m_min_acc = node.declare_parameter<double>("min_acc", ACTUATION_PARAM_MIN_ACC);  // [m/s^2]
+  m_max_acc = node.declare_parameter<double>("max_acc");  // [m/s^2]
+  m_min_acc = node.declare_parameter<double>("min_acc");  // [m/s^2]
 
   // parameters for jerk limit
-  m_max_jerk = node.declare_parameter<double>("max_jerk", 2.0);                  // [m/s^3]
-  m_min_jerk = node.declare_parameter<double>("min_jerk", ACTUATION_PARAM_MIN_JERK);                  // [m/s^3]
-  m_max_acc_cmd_diff = node.declare_parameter<double>("max_acc_cmd_diff", 50.0);  // [m/s^2 * s^-1]
+  m_max_jerk = node.declare_parameter<double>("max_jerk");                  // [m/s^3]
+  m_min_jerk = node.declare_parameter<double>("min_jerk");                  // [m/s^3]
+  m_max_acc_cmd_diff = node.declare_parameter<double>("max_acc_cmd_diff");  // [m/s^2 * s^-1]
 
   // parameters for slope compensation
   m_adaptive_trajectory_velocity_th =
-    node.declare_parameter<double>("adaptive_trajectory_velocity_th", 1.0);  // [m/s^2]
-  const double lpf_pitch_gain{node.declare_parameter<double>("lpf_pitch_gain", 0.95)};
+    node.declare_parameter<double>("adaptive_trajectory_velocity_th");  // [m/s^2]
+  const double lpf_pitch_gain{node.declare_parameter<double>("lpf_pitch_gain")};
   m_lpf_pitch = std::make_shared<LowpassFilter1d>(0.0, lpf_pitch_gain);
-  m_max_pitch_rad = node.declare_parameter<double>("max_pitch_rad", 0.1);  // [rad]
-  m_min_pitch_rad = node.declare_parameter<double>("min_pitch_rad", -0.1);  // [rad]
+  m_max_pitch_rad = node.declare_parameter<double>("max_pitch_rad");  // [rad]
+  m_min_pitch_rad = node.declare_parameter<double>("min_pitch_rad");  // [rad]
 
   // check slope source is proper
   const std::string slope_source = node.declare_parameter<std::string>(
-    "slope_source", "raw_pitch");  // raw_pitch, trajectory_pitch or trajectory_adaptive
+    "slope_source");  // raw_pitch, trajectory_pitch or trajectory_adaptive
   if (slope_source == "raw_pitch") {
     m_slope_source = SlopeSource::RAW_PITCH;
   } else if (slope_source == "trajectory_pitch") {
@@ -231,12 +231,12 @@ void PidLongitudinalController::setCurrentOperationMode(const OperationModeState
 void PidLongitudinalController::setTrajectory(const TrajectoryMsg & msg)
 {
   if (!longitudinal_utils::isValidTrajectory(msg)) {
-    log_warn_throttle("received invalid trajectory. ignore.");
+    RCLCPP_WARN_THROTTLE(logger_, *clock_, 3000, "received invalid trajectory. ignore.");
     return;
   }
 
   if (msg.points.size() < 2) {
-    log_warn_throttle("Unexpected trajectory size < 2. Ignored.");
+    RCLCPP_WARN_THROTTLE(logger_, *clock_, 3000, "Unexpected trajectory size < 2. Ignored.");
     return;
   }
 
@@ -335,13 +335,20 @@ PidLongitudinalController::ControlData PidLongitudinalController::getControlData
   // check if the deviation is worth emergency
   m_diagnostic_data.trans_deviation =
     autoware::universe_utils::calcDistance2d(current_interpolated_pose.first, current_pose);
+  // ASI safety hardening (phase-4 driving re-baseline defect, 2026-08-24):
+  // spelled as !(dev <= thresh) so a NaN deviation routes to the EMERGENCY
+  // branch. When ego passes the trajectory end, the interpolated pose comes
+  // from calcLongitudinalOffsetToSegment's NaN path; the upstream
+  // `thresh < dev` spelling is false for NaN, which let the controller keep
+  // "driving" on NaN-poisoned data (observed as a full-throttle runaway in
+  // the planning-sim loop).
   const bool is_dist_deviation_large =
-    m_state_transition_params.emergency_state_traj_trans_dev < m_diagnostic_data.trans_deviation;
+    !(m_diagnostic_data.trans_deviation <= m_state_transition_params.emergency_state_traj_trans_dev);
   m_diagnostic_data.rot_deviation = std::abs(autoware::universe_utils::normalizeRadian(
     autoware::universe_utils::getYaw(current_interpolated_pose.first.pose.orientation) -
     autoware::universe_utils::getYaw(current_pose.orientation)));
   const bool is_yaw_deviation_large =
-    m_state_transition_params.emergency_state_traj_rot_dev < m_diagnostic_data.rot_deviation;
+    !(m_diagnostic_data.rot_deviation <= m_state_transition_params.emergency_state_traj_rot_dev);
 
   if (is_dist_deviation_large || is_yaw_deviation_large) {
     // return here if nearest index is not found
@@ -426,7 +433,8 @@ PidLongitudinalController::ControlData PidLongitudinalController::getControlData
       control_data.slope_angle = m_lpf_pitch->filter(raw_pitch);
     }
   } else {
-    log_warn_throttle("Slope source is not valid. Using raw_pitch option as default");
+    RCLCPP_WARN_THROTTLE(
+      logger_, *clock_, 3000, "Slope source is not valid. Using raw_pitch option as default");
     control_data.slope_angle = m_lpf_pitch->filter(raw_pitch);
   }
 
@@ -456,7 +464,11 @@ void PidLongitudinalController::changeControlState(
   const ControlState & control_state, const std::string & reason)
 {
   if (control_state != m_control_state) {
-    log_info("controller state changed: %s -> %s", toStr(m_control_state), toStr(control_state));
+    // toStr() returns std::string; a std::string passed through log_info's
+    // varargs is undefined and logged as "<invalid utf-8>".
+    log_info(
+      "controller state changed: %s -> %s", toStr(m_control_state).c_str(),
+      toStr(control_state).c_str());
     if (control_state == ControlState::EMERGENCY) {
       log_info("Emergency Stop since %s", reason.c_str());
     }
@@ -526,7 +538,7 @@ void PidLongitudinalController::updateControlState(const ControlData & control_d
   const bool has_nonzero_target_vel = std::abs(current_vel_cmd) > 1.0e-5;
 
   const bool is_under_control = m_current_operation_mode.is_autoware_control_enabled &&
-                                m_current_operation_mode.mode == OPERATION_MODE_STATE_AUTONOMOUS;
+                                m_current_operation_mode.mode == OperationModeStateMsg::AUTONOMOUS;
 
   if (is_under_control != m_prev_vehicle_is_under_control) {
     m_prev_vehicle_is_under_control = is_under_control;
@@ -927,7 +939,7 @@ PidLongitudinalController::StateAfterDelay PidLongitudinalController::predictedS
   double pred_vel = current_vel;
   double pred_acc = current_acc;
 
-  if (m_ctrl_cmd_vec.empty() || m_current_operation_mode.mode != OPERATION_MODE_STATE_AUTONOMOUS) {
+  if (m_ctrl_cmd_vec.empty() || m_current_operation_mode.mode != OperationModeStateMsg::AUTONOMOUS) {
     // check time to stop
     const double time_to_stop = -current_vel / current_acc;
     const double delay_time_calculation =
@@ -983,7 +995,7 @@ double PidLongitudinalController::applyVelocityFeedback(const ControlData & cont
     control_data.interpolated_traj.points.at(control_data.target_idx).acceleration_mps2};
   const double diff_vel = (target_motion.vel - current_vel) * vel_sign;
   const bool is_under_control = m_current_operation_mode.is_autoware_control_enabled &&
-                                m_current_operation_mode.mode == OPERATION_MODE_STATE_AUTONOMOUS;
+                                m_current_operation_mode.mode == OperationModeStateMsg::AUTONOMOUS;
 
   const bool vehicle_is_moving = std::abs(current_vel) > m_current_vel_threshold_pid_integrate;
   const double time_under_control = getTimeUnderControl();

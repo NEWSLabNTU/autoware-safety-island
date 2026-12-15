@@ -34,7 +34,7 @@ using autoware::universe_utils::calcDistance2d;
 using autoware::universe_utils::normalizeRadian;
 using autoware::universe_utils::rad2deg;
 
-MPC::MPC(Node & node)
+MPC::MPC(rclcpp::Node & node) : m_logger(node.get_logger()), m_clock(node.get_clock())
 {
 }
 
@@ -203,7 +203,8 @@ void MPC::setReferenceTrajectory(
   const auto [success_resample, mpc_traj_resampled] = MPCUtils::resampleMPCTrajectoryByDistance(
     mpc_traj_raw, param.traj_resample_dist, nearest_seg_idx, ego_offset_to_segment);
   if (!success_resample) {
-    log_warn_throttle("[setReferenceTrajectory] spline error when resampling by distance");
+    RCLCPP_WARN_THROTTLE(
+      m_logger, *m_clock, 3000, "[setReferenceTrajectory] spline error when resampling by distance");
     return;
   }
 
@@ -305,14 +306,17 @@ std::pair<ResultWithReason, MPCData> MPC::getData(
 
   // check error limit
   const double dist_err = calcDistance2d(current_pose, data.nearest_pose);
-  if (dist_err > m_admissible_position_error) {
+  // ASI safety hardening (2026-08-24): spelled as !(err <= limit) so a NaN
+  // error (ego past trajectory end -> interpolation NaN) fails the check
+  // instead of slipping past it — same class as the PID deviation guard.
+  if (!(dist_err <= m_admissible_position_error)) {
     return {ResultWithReason{false, "too large position error"}, MPCData{}};
   }
 
   log_debug("MPC: Position Error Checked");
 
-  // check yaw error limit
-  if (std::fabs(data.yaw_err) > m_admissible_yaw_error_rad) {
+  // check yaw error limit (NaN-safe spelling, see position check above)
+  if (!(std::fabs(data.yaw_err) <= m_admissible_yaw_error_rad)) {
     return {ResultWithReason{false, "too large yaw error"}, MPCData{}};
   }
 
