@@ -1,0 +1,37 @@
+[tool.arm-none-eabi-gcc]
+version = "13.2-nros5"
+provenance = "prebuilt"
+sha256 = "af5b2e04c6fd39e57a93671ed7e89e9e5d12ad50aad93d5c209d0d173976ea84"
+
+[tool.corrosion]
+version = "0.6.1-nros1"
+provenance = "source"
+
+[tool.qemu]
+version = "11.0.0-nros9"
+provenance = "prebuilt"
+sha256 = "7da875b7bc84fa85cb88abcdaad08195bdbb84b559ad72cbd4d6e7ad2fa41792"
+
+[source.cyclonedds-src]
+commit = "05b3c9eda50a389cbcc197c24eb0e9743344cd92"
+origin = "checkout"
+
+[source.freertos-kernel]
+commit = "c365701264ea125a1a79662cfbab5349a93742ec"
+origin = "store"
+
+[source.lwip]
+commit = "96b63e3115dfc010c07d4a4231d93195a814e82c"
+origin = "store"
+
+[system.autoware_control_msgs]
+version = "1.11.0"
+
+[system.builtin_interfaces]
+version = "1.2.3"
+
+[system.cyclonedds]
+version = "0.10.5"
+
+[system.rmw_zenoh_cpp]
+version = "0.1.10"

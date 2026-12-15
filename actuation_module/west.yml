@@ -15,26 +15,443 @@ manifest:
   remotes:
     - name: upstream
       url-base: https://github.com/zephyrproject-rtos
+    - name: newslab
+      url-base: https://github.com/NEWSLabNTU
 
   #
   # Please add items below based on alphabetical order
   projects:
-    - name: cmsis
-      revision: 5a00331455dd74e31e80efa383a489faea0590e3
-      path: actuation_module/zephyr_modules/hal/cmsis
-      groups:
-        - hal
-    - name: hal_nxp
-      revision: ad142f5612d927e29b1f9606e8edade871b8a526
-      path: actuation_module/zephyr_modules/hal/hal_nxp
-      groups:
-        - hal
+    # nano-ros: external dep providing the RMW + nros-cpp API + Zephyr module.
+    # import: false is REQUIRED — nano-ros's own west.yml redefines zephyr at
+    # v3.7.0 with a different module allowlist; importing recursively would
+    # clobber the pin below. ASI stays the manifest authority; nano-ros is
+    # consumed only as a leaf project whose zephyr/module.yml is auto-
+    # discovered by the Zephyr module crawler.
+    # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
+    #
+    # ON main, 2026-12-15: f432ad83ad, the dated nightly nros-nightly-2026-12-15
+    # (164 commits past b4d6b0d14a). Brings the RAM trace ring and the
+    # thread-stats report as image knobs (#6199, 652c22c3bc), so the island's
+    # own diag copies are gone, and the CAN frame driver's udp backend (#6198,
+    # ea20dc17b2) the CAN tunnel will move onto. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-13: b4d6b0d14a, the dated nightly nros-nightly-2026-12-13
+    # (470 commits past cffca7e61a). Brings rclcpp::can::Bus and the weak CAN
+    # frame-driver defaults on every Zephyr image without CONFIG_CAN (#6494,
+    # issue #6201), so the island's can_platform.hpp is gone. The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-08: cffca7e61a, the dated nightly nros-nightly-2026-12-09
+    # (153 commits past 650d92fbb0). An nros13 canary: release/nros13 is cut
+    # from main on 2027-01-05 and never re-cut, so main regressions the
+    # island would hit must be found and fixed on main before then. The
+    # s32z270 west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-06: 650d92fbb0, the dated nightly nros-nightly-2026-12-06
+    # (82 commits past f9328488ab). Adds issue 2901's per-key launch-seed
+    # probe (#5571, re-landing #5039 after issue 3020's has_parameter() fix
+    # #5546), so the CARLA image's three differing args no longer stop every
+    # launch value from seeding, and the census host's fixed parameter store
+    # (#5569, after d42552e859 left it at the 32-slot fallback). The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-05: f9328488ab, the dated nightly nros-nightly-2026-12-05
+    # (176 commits past 3106e89f96). Adds issue 3011 (#5487: a nested entry's
+    # census and probe scan the whole workspace src/, so the FreeRTOS test
+    # entries no longer add asi_common themselves), #3109/#3110 (an installed
+    # SDK provisions the census host), issue 2957 (the configure hands its
+    # host the resolved board descriptor), #3111 (a run can report ready and
+    # keep the target running), issue 2978 (xrce-agent 2.4.3-nros2) and the
+    # freertos-posix tick catching up with host time under load. The s32z270
+    # west fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-12-04: 3106e89f96, the dated nightly nros-nightly-2026-12-03
+    # (241 commits past the nros12 cut 7b81934ce6; release/nros12's head
+    # af5d49be0f is not its ancestor, but its four picks have their main
+    # originals here). Adds phase-581 W9-W12 (hand-written zephyr/Kconfig
+    # settings become registry rows; nros-env reads the run-time rows),
+    # phase-593 (an unstated heap is refused; two Zephyr boards take the rest
+    # of RAM), issue 2956 (zenoh's always-held writers become on-demand puts),
+    # the E2E validator re-baseline on a restarted publisher, #2726 (the CLI
+    # decides image-crate bundling) and the nightly channel. The s32z270 west
+    # fragment is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON release/nros12, 2026-12-04: af5d49be0f, the nros12 cut 7b81934ce6
+    # (re-cut 9) plus four picks: #5244 and #5273 (release tooling), #5295
+    # (the /diagnostics reporter whose type Cyclone cannot carry no longer
+    # fails the node, with the census fold) and #5316 (the census counts
+    # every contract a model folds in). The s32z270 west fragment is
+    # unchanged. Stacks on the FVP re-sync check's boot-window exemption
+    # (nros12 B57). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-30: c9cf98690d, past a73e626748 (135 commits): nros12
+    # re-cut 6, replacing re-cut 5 (ef0adcd9d2, which failed nano-ros tier
+    # 2). Reverts the issue 2845 fix (issue reopened), issue 3017 (the
+    # threadx-linux tick), 3034 (a FreeRTOS TU on another kernel layout
+    # fails the link), 3004/3005 (Zephyr SDK and workspace discovery),
+    # 2957, phase-577 W7, phase-581 W8 (an RMW package can be its own
+    # Zephyr module), phase-589 W8.b, plus docs. The xrce agent submodule
+    # moves to the NEWSLabNTU fork; the s32z270 west fragment is
+    # unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-28: a73e626748, past 419949e6a5 (28 commits): nros12
+    # re-cut 4. PR 5052 reverts 5039 (issue 2901 reopened: launch values
+    # are seeded all-or-nothing again), 95f90e9a7f reverts the B49
+    # portable-atomic backend change (issue 2962 reopened), issue 2845
+    # (an owned session is carved outside its owner), 2964 (the Rust
+    # harness states whether its parameter list is whole), 2949, phase-577
+    # W1/W6 (board list and unknown board keys), phase-581 W7 renames
+    # batch 3, rclcpp::Executor is not movable, plus docs. No submodule
+    # moves; the s32z270 west fragment and nros-sdk.lock are unchanged.
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-28: 419949e6a5, past 0e4afce2fa (60 commits): the
+    # nros12 re-cut. Issue 2989 (a configure that agrees with itself does
+    # not warn), 2996 and 3002 (CLI workspace root search), 2991, 2960,
+    # 2995, 2962, 2985, 2968, 2918 (bare-metal heap and stack sizes are
+    # registry knobs), 2855 and 2848 (C/C++ calls inside a callback), 2762
+    # (nros-log re-entrant sink bound per task), 2973, 2941, 3000, the
+    # stack-floor issues 2897, 2986, 2998 and 2653 (report.json states the
+    # typed share and lists untyped indirect sites), phase-578 W1 (size
+    # report percentages), phase-591 W2/W4, plus docs. No submodule moves;
+    # the s32z270 west fragment and nros-sdk.lock are unchanged. Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-27: 0e4afce2fa, past 52fcb58126 (46 commits): PRs
+    # 4941 (issue 2950: a one-attempt or forever zenoh open bounds its TCP
+    # connect; nros12), 4943 (issue 2994: a TCP connect a signal interrupted
+    # is finished; nros12 B46), 4947 (issue 2992: a launch seed is parsed
+    # into its store slot, not the seeding frame; nros12 B45), 4945 (the CLI
+    # sidecar schema accepts a device's callback row; nros12 B47), 4892 and
+    # 4922 (nros build reports flash and RAM use; a pre-build check reports
+    # every reason an image cannot build for its board), 4919 and 4936
+    # (phase-579: the device-port ABI header; a device is an executor event
+    # source), 4923 (issue 2922), 4928 (cross builds write deterministic
+    # archives), 4926, 4931, docs PRs 4933 (issue 2989: the unseeded WARNING
+    # overstates the risk when nothing was derived), 4890, 4929, 4932, 4934,
+    # 4940, 4946, 4950, 4951, 4958, 4960, 4961, 4964, 4965, 4974, 4978 and
+    # 4980. The zenoh-pico submodule moves; the s32z270 west fragment and
+    # nros-sdk.lock are unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-27: 52fcb58126, past 1afe48ca78 (15 commits): PRs
+    # 4917 (issue 2983: an owned census records absolute inputs, so an
+    # image's configure reads it fresh; the nros12 B44 fix), 4913 (issue
+    # 2981: a peer cancel is no longer erased by spin entry), 4908 (issue
+    # 2977: QEMU refuses a Zephyr image on a non-Zephyr board descriptor),
+    # 4898 (phase-578 W4: nros fix moves, replaces and sets), 4877 (issue
+    # 2961), docs PRs 4912 and 4916 (issue 2982: an S32Z image's stack-floor
+    # walk refuses; the 194 KB lower bound is an over-approximation), 4918
+    # and 4920 (the nros12 release page: B43 accepted), 4924, 4914, 4915 and
+    # 4860. The s32z270 west fragment and nros-sdk.lock are unchanged.
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-26: 1afe48ca78, past ebbb3a570d (10 commits): PRs
+    # 4907 (issue 2952: the image's log.max_level is exported to C/C++ on
+    # every CMake platform as NROS_LOG_MAX_LEVEL, 0..6, a compile definition
+    # on NanoRos::NanoRos, so asi_common's floor names it and derives no
+    # level of its own), 4902 (issue 2980: an image's configure currency
+    # reads only its own bringup's censuses), 4879 (issue 2852: a musl Linux
+    # cross board), 4861 (the Rust metadata probe takes the launch seeds),
+    # 4838 (issue 2954) and docs PRs 4905, 4906, 4910 and 4911. The s32z270
+    # west fragment and nros-sdk.lock are unchanged. Branch nano-ros-next
+    # only.
+    #
+    # Before that, ON main, 2026-11-26: ebbb3a570d, past 1a638e9958 (44 commits): PRs
+    # 4901 (issue 2979: nros-stack-floor.py walks the call graph
+    # iteratively, so a fresh s32z270 build no longer stops on Python's
+    # recursion limit), 4825 (issues 2899, 2900: the owned-entry census
+    # adds the entry's workspace dependencies and goes stale when its build
+    # files change), 4741 (issues 2913, 2925: a Zephyr SDK without the
+    # board's toolchain is refused before configure; NROS_ZEPHYR_BUILD_ROOT),
+    # 4862 (issue 2969: a declaration adopts the launch seed of its name),
+    # 4870 (issue 2972), 4854 (issue 2967), 4849 (issue 2964), 4850 (issue
+    # 2846), 4782 (issue 2937) and 4859 (issue 2963). The s32z270 west
+    # fragment and nros-sdk.lock are unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-26: 1a638e9958, 18 commits past d92c369a14: PRs 4829
+    # (issue 2879: s32z270-rtu0-zephyr declares its NETC port in [board.net],
+    # and a board network file may tag an interface with `vlan = <tag>`, so
+    # [image.s32z] names net-s32z.toml and the island's own interface
+    # bring-up, NET_IFACE2_* and the network hook, are gone) and 4826 (issue
+    # 2951: a log.max_level name is carried as its index on every road, so
+    # the controller states "info"). Cyclone is unchanged. Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-26: d92c369a14 (the nros12 release candidate), past
+    # PR 4817 (issue 2880: s32z270-rtu0-zephyr ships west-downstream.yml,
+    # imported under `self:` below; it pins zephyr-lang-rust, hal_nxp and
+    # cmsis, which this file pinned by hand until now), 4851 (issue 2965: a
+    # spawned executor level parks at the port's finest park, not in whole
+    # milliseconds; the mrm tier's spin period is 33,333 us), 4569 (issue
+    # 2780: the Zephyr per-node heap floor counts the nodes serving the
+    # parameter and lifecycle services), 4795 (issue 2904: an owned entry
+    # declares the managed nodes its main makes), 4763 (issue 2884: SNTP
+    # re-sync paced on the server's clock) and 4737 (issue 2916: nros build
+    # refuses a west build dir configured against another Zephyr tree), and
+    # 4788, 4844 and 4775 (issues 2939, 2960, 2932). Cyclone is unchanged. Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-24: 55d9a6d761, past PRs 4735 (issue 2878: nano-ros's
+    # Zephyr 3.7 and 4.4 patch sets add CONFIG_TRACING_BACKEND_CUSTOM and
+    # CONFIG_TRACING_BACKEND_CUSTOM_NAME, the out-of-tree backend selection
+    # the trace-ring images use; the island's patches/zephyr/0003 and
+    # scripts/apply-zephyr-patches.sh are retired with it) and 4733 (issue
+    # 2881: the RCLC_LOG_MIN_SEVERITY / RCLCPP_LOG_MIN_SEVERITY compile-time
+    # floors, which replace the logger's CONFIG_LOG_LEVEL gate). Cyclone is
+    # unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-23: 9c6b9aebdb, past PRs 4696 (issue 2876: `nros
+    # build` puts the workspace's src/ on an owned Zephyr west entry's
+    # NROS_INTERFACE_SEARCH_PATH) and 4698 (issue 2877: with no flag or env
+    # var, nros build and nros run take the nearest west workspace whose
+    # manifest lists zephyr, this checkout, before the store's), and
+    # phase-581 W6 (renames batch 2: NROS_PARAMS_MAX_PARAMETERS,
+    # CONFIG_NROS_PARAMS_STORE). Cyclone is unchanged. Branch nano-ros-next
+    # only.
+    #
+    # Before that, ON main, 2026-11-23: 7066a4c436, past PR 4671 (issue 2871: an image
+    # whose owned entry never initialises nano-ros states
+    # `[image.<id>] runs_nano_ros = false` and is sized for zero entities;
+    # can_output_test_bringup uses it), 2810 and 2869 (a build refuses when a
+    # knob's or a configure-time env var moved since its configure), 2815
+    # (registration-path frames), 2868 (`nros run` waits 3 s before SIGKILL)
+    # and 2867 (Zephyr patch scripts). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-23: 8d4e70a382, past PR 4646 (issues 2861-2864: an
+    # owned Zephyr west entry deploys as `DEPLOY zephyr` and gets its
+    # workspace's Zephyr modules; a nested bringup gets its workspace root and
+    # an owned entry its census; `nros build` reports where each os_config
+    # fragment was found; `nros run` takes --forbid, --settle and
+    # --zephyr-workspace), phase-588 (`nros build` keeps the native tool's
+    # log) and phase-573 W3 (executor derives take the executor's lock).
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-23: 9e9deb715f, past PR 4639 (issue 2865: bare-metal
+    # FreeRTOS resolves the wall clock at a boot point after the network is
+    # up and the log writer is registered, so the `board` source answers
+    # inside fallback_settle_ms and its verdict line prints), 4637 (issue
+    # 2702: every C/C++ workspace image gets its own cmake configure, build
+    # dir build/<...>-<bringup>-<image>/cmake), 4634 (phase-554 W6: a managed
+    # node's publishers follow its state), 4592 (nros image show --nodes /
+    # --topics) and 4626 (issue 2814, CI gate lock). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-23: 7a17fe7395, past PR 4622 (phase-582 W1d: the
+    # `board` wall-clock source and its hook, nros_board_wall_clock_ns, asked
+    # within clock.fallback_settle_ms and resolved lazily on POSIX and
+    # FreeRTOS; the bare-metal FreeRTOS images take their SNTP epoch from it,
+    # phase-15 P5; the freertos-posix board's `platform` is the host's
+    # CLOCK_REALTIME), 4625 (issue 2819: a Cyclone client holds a request
+    # only until it matches; the Cyclone source is unchanged), 4605 (every
+    # node a /parameter_events publisher), 4607, 4612, 4620, 4621 and 4624.
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-22: 61ce897f21, past PRs 4604 (phase-582 W2, issue
+    # 2691: the FreeRTOS libc time shims answer from nros_platform_time_now_ns
+    # and the monotonic clock; the board defines libstdc++'s steady_clock and
+    # system_clock from them; the island's own bare-metal _gettimeofday goes,
+    # phase-15 P5) and 4609 (phase-582 W3: clock.sntp_resync_interval_ms),
+    # and the stack-floor fixes 2783, 2784 and 2818. Cyclone is unchanged.
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-22: 4406b7f4e5, past phase-582 W1c-2 (the Zephyr wiring
+    # of the [knobs.clock] wall-clock source: resolved after registration and
+    # before the first spin; the controller's Zephyr images take their SNTP
+    # epoch from it, phase-15 P5), the Zephyr log sink's own buffers
+    # (issue 2738), the Zephyr heap peak line (2780), the launch seeds counted
+    # in the parameter store (2768) and nros pin --rev (2770). Cyclone is
+    # unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-22: 118cfd3f09, past PRs 4588 (issue 2822: the CAN
+    # backend archive goes on each component archive's link interface, so a
+    # component that calls the platform CAN driver links in a census host
+    # build and a host image with a CAN device), 4582 (issue 2817: an
+    # EXISTING_TARGET carrier links its library instead of recompiling its
+    # sources bare), 4565 (issue 2811: s32z270-rtu0-zephyr reads Builds; a
+    # board id's revision no longer names the boards/ fragment dir; the island
+    # has none), 4589 (issue 2820: no Cyclone service path puts a 64 KiB
+    # buffer on the stack) and 4530 (phase-569 W7a: nros image list/show).
+    # Cyclone is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-22: dc97616723, past PRs 4577 (issues 2787, 2788: the
+    # metadata probe links the census CAN mock; every non-host, non-Zephyr
+    # board gets fail-loud weak CAN defaults, so the AN536 links with the CAN
+    # output on and open returns ENOTSUP), 4578 (issue 2690, RFC-0136:
+    # [image_alternatives] lets variants of one host share an address), 4585
+    # and 4580 (phase-583: an owned entry's programs' censuses and stack
+    # floors), 4575 (phase-583 W2/W3: nros run --exec), 4573 (phase-581 W5:
+    # knob renames batch 1; none the island states), 4526 (issue 2792), 4488
+    # (issue 2777), 4549, 4561, 4574 and 4581. Cyclone is unchanged. Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-22: ee02c58931, past PRs 4505 (phase-583 W1: one
+    # carrier per EXECUTABLE; an owned entry's census refuses several
+    # programs), 4552 (issue 2805: the owned-entry host census build finds the
+    # workspace's own interface packages), 4540 and 4553 (issues 2802, 2808:
+    # the Arm FVP is user-provided), 4520 (issue 2771: doctor compares the
+    # toolchain pin with this revision), 4521 (issue 2793: DTCM stacks in a
+    # trimmable section), 4560 (issue 2780), 4554, 4564, 4571 and 4572
+    # (stack floor) and 4532/4538 (issue 2779, 2799). Cyclone is unchanged.
+    # Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-21: 14be463e27, past PRs 4444 (the AN536 LAN9118 RX
+    # drain), 4452, 4457 and 4491 (the platform CAN frame driver
+    # <nros/platform_can.h>, the image's CAN device, fail-loud weak defaults
+    # and the census CAN mock), 4472 (a transient-local subscription re-reads
+    # a publisher cache), issue 2768 (the parameter store's value capacities
+    # are no longer defaulted; system.toml states them), 4507 (issue 2785: a
+    # Zephyr configure refuses a socket service stack below POLL_MAX *
+    # sizeof(k_poll_event) + margin), 4504 (issue 2786: a conf fragment may
+    # not set CONFIG_NROS_CAPABILITY_*), 4478 and 4484 (issues 2774, 2779: a
+    # zenoh-pico client reopens when its router's TCP closes), 4517 (the
+    # knob naming rule is enforced by the catalog loader) and 4518 (issue
+    # 2702: an image's own features must equal [system]'s on a shared
+    # configure). Cyclone is unchanged. Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-20: 1866c0594f, past PRs 4423 (issue 2758: the RMW ABI
+    # enums are int-wide on every target, so C and Rust agree on arm-none-eabi)
+    # and 4430 (issue 2761: every RTOS runner takes nros_board_network_wait as
+    # a weak reference, so a hand-written entry that never includes
+    # rclc/detail/main.h links on FreeRTOS POSIX). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-20: 011a9c4c5b, past PRs 4414 (7eb34e188e, issue 2755:
+    # Cyclone stores enum QoS fields at the ABI's enum size, so the AN536
+    # controller's parameter services come up; arm-none-eabi enums are one
+    # byte) and 4415 (issue 2753: `nros run --base-paths` keeps the image
+    # argument). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-19: 93368ca929, past the issue 2704 fix (PRs 4223,
+    # 4278: the Zephyr road generates the runtime's own rcl_interfaces types
+    # for Cyclone, so the FVP image's parameter services come up). Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-18: 9afb5c8a19, past 4190 (575f694215, issue 2689:
+    # SourceMetadata reads the schema v6 probe sidecar; on a49a8dacaf every
+    # Zephyr C++ configure stopped at NanoRosPromise.cmake:402). Branch
+    # nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-18: a49a8dacaf, past 4016 (67ba69c7ef, issue 2678:
+    # nano_ros_add_plain_executable, a board build's host program), 4011
+    # (41ffa35b7f, issue 2679: a Zephyr board network file renders into
+    # NET_CONFIG_*), 4018 (a launch value of another type stops the boot),
+    # 61364bbd78 and 7e9088d214 (the CAN frame driver's Zephyr backend, gated
+    # behind a `can` feature). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-17: 5871cd6e45, past 4080 (89d696e5d7: nros build
+    # passes its own -D_NANO_ROS_CODEGEN_TOOL), 4039 (f29f50aa0d: fabsl and
+    # copysignl on newlib aarch64), 4086 (board s32z270-rtu0-zephyr, the
+    # revision in west_board), 4066 (board-facts finds workspace board
+    # packages), 4096 (board s32z270-freertos-rtd), 4090, 4095 and 4081
+    # (play_launch 0.36.0, rlm v0.3.27). Branch nano-ros-next only.
+    #
+    # Before that, ON main, 2026-11-17: e845661f0b, past 4063 (phase-567 W4: an
+    # island-shaped workspace in the merge queue) and 7f2e306c13 (issue 2644:
+    # a C + Rust image with no C++ source configures and seeds its bounds).
+    # Branch nano-ros-next only; the CLI comes from source automatically
+    # (scripts/nros-cli.sh: modules/nros is not the release tag).
+    #
+    # Before that, ON main, 2026-11-16: ea94566e87, past PRs 4030 (a declaration with no
+    # store slot stops the boot, issue 2634), 4034 (a launch list parameter
+    # seeds as a typed array, 2638), 4042 (RCLCPP_*_THROTTLE / _ONCE /
+    # _SKIPFIRST, 2636), 4043 (list_parameters past 64 names, 2639) and 4044
+    # (the metadata probe's store is 1024, 2640). Branch nano-ros-next only,
+    # built with NROS_DEV_CLI=1 (the release path refuses a checkout that is
+    # not its tag); it moves to the nros12 tag, with nros-toolchain.toml,
+    # when that release ships.
+    #
+    # Before that, RELEASE 0.6.0-nros11, 2026-11-16: 09219edc75, the commit tag
+    # nros-0.6.0-nros11 names. The default build runs that release's prebuilt
+    # CLI (actuation_module/nros-toolchain.toml pins it, scripts/nros-cli.sh);
+    # this checkout must be the same commit, so a pin move changes all three
+    # together. Work that needs nano-ros past this release waits on branch
+    # nano-ros-next, built with NROS_DEV_CLI=1.
+    #
+    # Before that, ON main, 2026-11-16: 5b9e8844a4 (post-submit green), past PR 3972
+    # (d814e77c0d): a generated Zephyr app keeps its workspace modules
+    # (issue 3948) and finds the workspace's message packages (issue 3952).
+    #
+    # ON main, 2026-11-13: 8a71f9b34e, 84 commits past c229eae090, carrying
+    # the four nano-ros PRs phase 13 C filed: 3703 (a depth-less subscription
+    # row is priced at the budgeted depth: the arena is 94,840 B, not 1.39 MB),
+    # 3704 (no host census of a launch-only owned entry), 3705 (the Zephyr boot
+    # sched task's priority is read back and printed), 3709 (a board package
+    # also on NROS_EXTRA_BOARD_PATH is one board; the S32Z270 Zephyr build).
+    #
+    # Before that, ON main, 2026-11-13: c229eae090, 1393 commits past 4fcc75d413 (main
+    # 0a4cfcc063 plus nano-ros PRs 3640 and 3642, both found on this port).
+    # Moves across phase-530 (`nros configure` replaces `nros sync`; every
+    # hooked host configure runs it), phase-536 (tiers are sched tasks),
+    # RFC-0121 D2 (a system.toml lives only in a bringup) and the stricter
+    # promise and arena checks. See documentation/roadmap/phase-13-*.
+    #
+    # Before that, ON main, 2026-10-31: 4fcc75d413 (newest main with gate + post-submit
+    # green), the step after 05b7f7d below.
+    #
+    # Before that, 2026-10-30: 05b7f7d2648f, the pin NEWSLabNTU/simple-autoware-
+    # safety-island main runs (play_launch v0.20.2). Moves across nano-ros
+    # phase-427 (ComponentNode merged into rclcpp::Node), phase-486 W8
+    # ([deploy.*] -> [image.*]), phase-492/503 (C API -> rclc_*, C++ headers
+    # -> <rclcpp/*>), and PR #2743 (no stale probe markers, issue 2097).
+    #
+    # ON main, 2026-09-05, carrying nano-ros #1062 — the fix that stops the
+    # metadata probe from reading this repo's C++ controller as C. The pin it
+    # replaced (91241878b) is an ancestor, so this only moves forward.
+    #
+    # Earlier, 2026-08-31. The three PRs that pin was waiting on are all in
+    # main now, under different hashes because the merge queue rebases:
+    #   #61 forward NROS_ZEPHYR_HEAP_SIZE to cargo  -> 6d95c1a8b
+    #   #71 starvation says so; impossible sizes fail -> ee0d1933a
+    #   #75 name chunks carry their handle           -> 0875ed688
+    # (which is why GitHub shows #61 and #71 as CLOSED rather than merged).
+    #
+    # The previous revision, 13eb682fe, had been ORPHANED for the second time:
+    # `fix/trace-names-bind-by-handle` no longer exists on the remote, so
+    # `git branch -r --contains 13eb682fe` was empty and a fresh clone could
+    # not fetch it. The build failed even WITH the commit in hand, because that
+    # commit's Cargo.lock was stale against its own manifests and `--locked`
+    # refused to update it. Two independent reasons the pin could not stand.
+    #
+    # The warning below is the rule that would have prevented both. It is kept
+    # rather than deleted: pinning a branch is still allowed, and this is the
+    # check that makes it safe.
+    #
+    # Anyone force-pushing a branch this file points at MUST repin in the same
+    # change. `git branch -r --contains <rev>` in modules/nros is the check;
+    # empty output means the pin is broken.
+    #
+    - name: nano-ros
+      remote: newslab
+      revision: f432ad83ad1bdce5436e19c23464576759dc6d41
+      path: modules/nros
+      import: false
+    # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
+    # (NROS_BOARD_ZEPHYR_LINE = 3.7) and its own west.yml zephyr pin. The
+    # nano-ros platform-zephyr net code targets the 3.7+ net API
+    # (net_if_addr.ipv4 wrapper, ip_mreq); an older line (3.5.x) drifts at
+    # compile. zephyr-lang-rust, hal_nxp and cmsis come from nano-ros's
+    # board fragment (`self: import:` below) at the revisions this line pins;
+    # a zephyr move is a nano-ros pin move.
     - name: zephyr
-      revision: 339cd5a45fd2ebba064ef462b71c657336ca0dfe
+      revision: v3.7.0
       west-commands: scripts/west-commands.yml
-
   group-filter:
     - -ci
 
   self:
     path: actuation_module
+    # nano-ros's board fragment for s32z270-rtu0-zephyr (nano-ros issue 2880,
+    # PR 4817): zephyr-lang-rust (REQUIRED: nano-ros's runtime is a Rust
+    # staticlib linked through it; without it CONFIG_RUST is undefined and
+    # the board conf aborts kconfig), hal_nxp (the S32Z270 SoC; "SoC s32z270
+    # not supported" without it) and cmsis (Cortex-R headers), at the
+    # revisions nano-ros builds the board with; nano-ros's
+    # `just check zephyr-west-downstream` holds them to its own Zephyr pins.
+    # The fragment names neither zephyr nor nano-ros, so the two entries above
+    # stay this file's. It lands the modules at modules/lang/rust,
+    # modules/hal/nxp and modules/hal/cmsis (Zephyr's own layout; hal_nxp and
+    # cmsis were under actuation_module/zephyr_modules/hal/ before); the build
+    # finds them through `west list`, not by path.
+    # The file is read from the modules/nros checkout, so that submodule must
+    # be checked out (`git submodule update --init modules/nros`) before
+    # `west update`, at the LOCKSTEP revision above.
+    import:
+      - file: ../modules/nros/packages/boards/nros-board-zephyr/boards/s32z270-rtu0-zephyr/west-downstream.yml
