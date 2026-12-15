@@ -113,9 +113,6 @@ jobs:
         run: |
           set -euo pipefail
           git -C modules/nros submodule update --init --recursive third-party/dds/cyclonedds
-          # nros-launch-resolve's parser crates live in this nested submodule;
-          # the two FreeRTOS jobs already init it for the same reason.
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # The Zephyr lane cross-compiles the nano-ros runtime for the FVP's
       # AArch64 core; bootstrap-asi.sh adds this target for exactly this reason.
@@ -188,13 +185,12 @@ jobs:
         run: git config --global --add safe.directory '*'
 
       # Phase-4 W5.a — the lane builds against the nano-ros submodule (the
-      # vendored cyclonedds/zephyr trees are not used here). The CLI's
-      # play_launch dep is the only nested submodule needed.
+      # vendored cyclonedds/zephyr trees are not used here), none of whose
+      # nested submodules the prebuilt CLI needs.
       - name: Initialize build submodules
         shell: bash
         run: |
           git submodule update --init modules/nros
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The
@@ -276,7 +272,6 @@ jobs:
         shell: bash
         run: |
           git submodule update --init modules/nros
-          git -C modules/nros submodule update --init packages/cli/third-party/play_launch
 
       # nano-ros ships its prebuilt SDK dists (QEMU, the 13.2 cross toolchain)
       # as .tar.zst, and `tar` cannot unpack one without the zstd binary. The

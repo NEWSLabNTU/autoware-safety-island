@@ -23,8 +23,8 @@ dependency.
 - `./build.sh -t s32z270dc2_rtu0_r52@D`: build for the S32Z board target.
 - The nros CLI is the nano-ros release `actuation_module/nros-toolchain.toml`
   pins, installed into `~/.nros` on first use (`scripts/nros-cli.sh`).
-  `./build.sh --dev-cli ...` (or `NROS_DEV_CLI=1` for the CI scripts) builds
-  it from `modules/nros` instead, for nano-ros changes no release has yet.
+  `modules/nros` must be that version's tag commit. Unreleased nano-ros is
+  pinned as a dated nightly, never built from source.
 - `./build.sh -c`: remove `build/` and `install/`.
 - `python3 -m pip install -r documentation/requirements.txt`: install docs
   dependencies before local Sphinx builds.

@@ -34,7 +34,7 @@ nros_provision() {
   local pair
   for pair in "$@"; do
     ( cd "${ROOT_DIR}/actuation_module" && \
-        "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" "${pair%%:*}" --rmw "${pair##*:}" ) || {
+        "${NROS_CLI}" setup "${pair%%:*}" --rmw "${pair##*:}" ) || {
       echo "nros setup ${pair%%:*} --rmw ${pair##*:} failed; see its output above." >&2
       return 1
     }

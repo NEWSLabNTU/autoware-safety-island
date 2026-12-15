@@ -141,10 +141,9 @@ say "west: $(west --version)"
 # `s32ct_config` is an S32Z2-only git submodule, NOT a west project — the FVP
 # target does not need it, so it is never fetched here.
 # modules/nros is a tracked git submodule (lockstep with the west.yml pin);
-# init it (plus zephyr and the CLI's play_launch dep) before west adopts them.
+# init it (plus zephyr) before west adopts them.
 say "git submodule init (zephyr, modules/nros)…"
 git -C "${ROOT}" submodule update --init zephyr modules/nros
-git -C "${ROOT}/modules/nros" submodule update --init packages/cli/third-party/play_launch
 if [[ ! -d "${ROOT}/.west" ]]; then
   say "west init -l (manifest = actuation_module/)…"
   west init -l "${ROOT}/actuation_module"
@@ -162,8 +161,8 @@ python3 -m pip install --user -r "${ZEPHYR_BASE}/scripts/requirements.txt" >/dev
 
 # ---- 6. the nano-ros `nros` CLI (the codegen tool) ----
 # The release actuation_module/nros-toolchain.toml pins (installed into
-# $NROS_HOME if missing), or modules/nros's with NROS_DEV_CLI=1; the same
-# selection build.sh and CI make (scripts/nros-cli.sh).
+# $NROS_HOME if missing); the same CLI build.sh and CI run
+# (scripts/nros-cli.sh).
 say "selecting the nano-ros nros CLI…"
 # shellcheck source=nros-cli.sh
 ROOT_DIR="${ROOT}" source "${ROOT}/scripts/nros-cli.sh"
@@ -190,7 +189,7 @@ say "provisioning zephyr for board fvp-aemv8r-smp (nros setup board)…"
 # NXP-licensed S32Z2 packages are only checked; the Arm FVP is user-provided
 # (see the note at the end).
 say "provisioning every image's board and RMW (nros setup --workspace)…"
-( cd "${ROOT}/actuation_module" && "${NROS_CLI}" setup "${NROS_SETUP_INDEX_ARGS[@]}" --workspace . )
+( cd "${ROOT}/actuation_module" && "${NROS_CLI}" setup --workspace . )
 # The freertos-s32z2 lane's Cortex-R52 cross profile (a link-only lane, whose
 # Rust target no board plan above adds).
 rustup target add armv8r-none-eabihf
