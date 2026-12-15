@@ -203,9 +203,13 @@ knobs.log.max_level = "info"
 #     2000 ms, 11.5 s at 10000 ms); the short interval bounds that sawtooth,
 #     and a server step reaches the stamps within one interval (measured
 #     1.5 s). actuation_module/test/run-fvp-tap-resync.sh checks it (the
-#     Zephyr FVP CI job). The thread's stack stays at the 8192-byte default,
-#     stated (clock.sntp_resync_stack_bytes): 7024 bytes were measured around
-#     the same sntp_simple call on the FVP.
+#     Zephyr FVP CI job). The thread's stack is 16384 bytes
+#     (clock.sntp_resync_stack_bytes). 7024 bytes were measured around the
+#     same sntp_simple call on the FVP, and nano-ros's 8192 default left
+#     ~1 KiB: from nightly-2026-12-13 its re-sync thread also prints each
+#     early answer's timing (nano-ros #5795's diagnostic), and the FVP tap
+#     image overflowed that stack on the second answer ("Stack overflow on
+#     CPU 3, nros_sntp_resync_tid"), so the island stopped re-syncing.
 #   - user-mode FVP images: 0 (one exchange at boot). They latch `platform`
 #     when the internet server does not answer, and the lane does not check a
 #     step there.
@@ -334,7 +338,7 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
 run.nic = { tap = "tap0" }
 
 # [image.fvp-stats] on the TAP network.
@@ -355,7 +359,7 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
 knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
 
@@ -379,7 +383,7 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
 knobs.trace.callbacks = true
 knobs.zephyr.thread_stats_period_ms = 10000
 run.nic = { tap = "tap0" }
@@ -406,7 +410,7 @@ knobs.clock.sntp_attempts = 10
 knobs.sntp.server = "192.168.10.1:12123"
 knobs.sntp.timeout_ms = 60000
 knobs.clock.sntp_resync_interval_ms = 2000
-knobs.clock.sntp_resync_stack_bytes = 8192
+knobs.clock.sntp_resync_stack_bytes = 16384
 knobs.trace.callbacks = true
 knobs.zephyr.thread_stats_period_ms = 10000
 knobs.zephyr.trace_ring_bytes = 65536
