@@ -35,16 +35,16 @@ SAFETY_ISLAND_DDS_INTERFACE=wlp2s0 docker compose -f docker-compose.yaml -f dock
 Build and run the FreeRTOS POSIX runtime from the repository root with the same interface:
 
 ```bash
-./build.sh --platform freertos-posix -d build/freertos-posix \
-  --dds-interface wlp2s0 \
-  --control-output DDS_ONLY
+./build.sh --platform freertos-posix -d build/freertos-posix
 
-./build/freertos-posix/actuation_freertos
+CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="wlp2s0"/></Interfaces></General>' \
+  ./build/freertos-posix/actuation_posix_entry
 ```
 
 Replace `wlp2s0` with the multicast-capable interface on your host, for example `eth0`.
-A prebuilt or released binary can switch interface at runtime instead:
-`SI_DDS_INTERFACE=wlp2s0 ./build/freertos-posix/actuation_freertos`.
+The interface is a runtime choice (CycloneDDS's `CYCLONEDDS_URI`); the build
+has no interface option. A released binary takes the same variable, before
+`./actuation_freertos`.
 
 ## Autoware image, controller preset and bridge
 
@@ -86,12 +86,18 @@ Bring up virtual CAN, build with CAN output, and run the host bridge. Details:
 sudo ip link add vcan0 type vcan
 sudo ip link set up vcan0
 
-./build.sh --platform freertos-posix -d build/freertos-posix \
-  --control-output CAN_ONLY --dds-interface lo
+./build.sh --platform freertos-posix -d build/freertos-posix
 
-SAFETY_ISLAND_CAN_IFACE=vcan0 ./build/freertos-posix/actuation_freertos
+CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>' \
+  ./build/freertos-posix/actuation_posix_entry
 python3 demo/can_carla_bridge/bridge.py --interface vcan0 --dry-run
 ```
+
+`CAN_ONLY` is not built on the nano-ros branch: `build.sh` has no
+`--control-output`, and the `freertos-posix` image is fixed at `DDS_AND_CAN`
+on the CAN stub (no SocketCAN), so nothing reaches `vcan0` yet. The CAN path
+is tested by `./build.sh --platform freertos-posix --can-output-test`
+(`actuation_module/test/run-vcan-roundtrip.sh`).
 
 From this `demo/` directory, verify the bridge output:
 
@@ -118,11 +124,13 @@ From the repository root:
 sudo ip link add vcan0 type vcan
 sudo ip link set up vcan0
 
-./build.sh --platform freertos-posix -d build/freertos-posix \
-  --control-output CAN_ONLY --dds-interface lo
-SAFETY_ISLAND_CAN_IFACE=vcan0 ./build/freertos-posix/actuation_freertos
+./build.sh --platform freertos-posix -d build/freertos-posix
+CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>' \
+  ./build/freertos-posix/actuation_posix_entry
 python3 demo/can_carla_bridge/bridge.py --interface vcan0 --ego-role ego_vehicle
 ```
+
+The same `CAN_ONLY` gap applies (see the section above).
 
 ## Zephyr FVP Safety Island
 
@@ -136,15 +144,13 @@ export ARMFVP_BIN_PATH=/path/to/fvp/bin
 ./build.sh --platform zephyr-fvp --network tap -d build/zephyr-fvp-tap
 ```
 
-Set `FVP_TAP_INTERFACE` before building if your TAP interface is not named `tap0`; the TAP interface name is embedded in the generated FVP runner command.
+If your TAP interface is not named `tap0`, change `run.nic` in the `fvp-tap` image rows of `actuation_module/src/controller_bringup/system.toml`; the TAP interface name is embedded in the generated FVP runner command.
 
-Set up the host TAP interface:
+Set up the host TAP interface (idempotent; `--help` for options,
+`--delete` to tear down):
 
 ```bash
-sudo ip tuntap add dev tap0 mode tap user "$(id -un)" 2>/dev/null || true
-sudo ip addr replace 192.168.10.1/24 dev tap0
-sudo ip link set dev tap0 up multicast on
-sudo ip link set dev tap0 promisc on
+sudo ./scripts/setup-tap.sh
 ```
 
 From this `demo/` directory, start the demo containers:
@@ -161,8 +167,10 @@ west build -d build/zephyr-fvp-tap --target run
 
 ## Zephyr FVP CAN to CARLA (TAP UDP)
 
-FVP has no host-reachable CAN IP. Classic frames reach `vcan0` as one UDP
-datagram per command. Details: `demo/can_tunnel_bridge/README.md`.
+FVP has no host-reachable CAN IP. An image whose system.toml states
+`[image.<id>.can] driver = "udp"` sends each frame as one UDP datagram
+(nano-ros's udp frame-driver backend), and `nros dev can-gateway` puts it on
+`vcan0`.
 
 ```bash
 sudo ip tuntap add dev tap0 mode tap user "$(id -un)" 2>/dev/null || true
@@ -171,9 +179,14 @@ sudo ip link set dev tap0 up
 sudo ip link add vcan0 type vcan
 sudo ip link set up vcan0
 
-./build.sh --platform zephyr-fvp --network tap --control-output CAN_ONLY \
-  -d build/zephyr-fvp-tap-can
-python3 demo/can_tunnel_bridge/gateway.py --bind 192.168.10.1 --port 5555
-west build -d build/zephyr-fvp-tap-can --target run
+./build.sh --platform zephyr-fvp --network tap -d build/zephyr-fvp-tap
+nros dev can-gateway --listen 192.168.10.1:5555 --image 192.168.10.2:5555 --can vcan0
+west build -d build/zephyr-fvp-tap --target run
 python3 demo/can_carla_bridge/bridge.py --interface vcan0 --timeout 5 --ego-role ego_vehicle
 ```
+
+The `fvp-tap` controller image publishes on DDS only (`build.sh` has no
+`--control-output`), so nothing reaches the gateway yet. The udp path runs in
+the tap network's CAN output test image
+(`can_output_test_bringup:can-output-fvp-tap`):
+`.github/scripts/run-zephyr-fvp-tap-ci.sh`.
