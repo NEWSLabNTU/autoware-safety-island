@@ -35,8 +35,10 @@ source_ament_env
 #   * the host `nros` CLI is on PATH (nros_cli_select, Phase 0), since the
 #     Zephyr module resolves the codegen tool from _NANO_ROS_CODEGEN_TOOL, then
 #     $NROS_CLI, then PATH.
+#   * no NROS_REPO_DIR: nano-ros reads none. The release CLI builds against
+#     its own SDK as the Zephyr module, never modules/nros, so that SDK's
+#     sources come from nros_provision (Phase 0), not this checkout.
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
 mkdir -p "${LOG_DIR}"
 

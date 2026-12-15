@@ -379,9 +379,8 @@ function zephyr_env() {
   # into the cross build); AMENT_PREFIX_PATH resolves the messages.
   export CMAKE_PREFIX_PATH=""
   require_ament_env
-  # The Zephyr module resolves the codegen tool and the SDK store through the
-  # CLI on PATH, and nano-ros's checkout through NROS_REPO_DIR.
-  export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
+  # The Zephyr module resolves the codegen tool, the SDK store and its own
+  # nano-ros through the CLI on PATH (nano-ros reads no NROS_REPO_DIR).
 }
 
 # The bringup image a controller build is: [image.<id>] in
@@ -553,7 +552,6 @@ function build_freertos_nros() {
   fi
   export CMAKE_PREFIX_PATH=""
   require_ament_env
-  export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
   # The cross toolchain (the ARMv8-R boards) is the SDK store's pinned
   # arm-none-eabi-gcc, which nano-ros's toolchain file resolves itself

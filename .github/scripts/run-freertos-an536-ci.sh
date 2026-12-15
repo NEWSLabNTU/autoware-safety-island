@@ -46,10 +46,11 @@ nros_cli_select
 nros_provision mps3-an536-freertos:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
-# install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
+# install (AMENT_PREFIX_PATH). nano-ros reads no NROS_REPO_DIR: the CLI the
+# build runs names its own nano-ros (the release SDK, or modules/nros for a
+# source CLI), and nros_provision above fetches that SDK's sources.
 source_ament_env
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${NROS}"
 if [ "${NROS_CLI_MODE}" = "release" ]; then
   # The release CLI takes the board's sources (FreeRTOS kernel, lwIP, Cyclone
   # DDS) from the SDK store, as the nano-ros book provisions a board.

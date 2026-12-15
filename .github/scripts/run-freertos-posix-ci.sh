@@ -24,10 +24,11 @@ nros_cli_select
 nros_provision freertos-posix:cyclonedds linux:cyclonedds linux:zenoh
 
 # The image's build environment: message sources from the ROS / Autoware
-# install (AMENT_PREFIX_PATH), and the nano-ros checkout the CMake road reads.
+# install (AMENT_PREFIX_PATH). nano-ros reads no NROS_REPO_DIR: the CLI the
+# build runs names its own nano-ros (the release SDK, or modules/nros for a
+# source CLI), and nros_provision above fetches that SDK's sources.
 source_ament_env
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${NROS}"
 
 echo "Phase 1 - FreeRTOS POSIX (nano-ros) controller build"
 build_log="$(mktemp)"

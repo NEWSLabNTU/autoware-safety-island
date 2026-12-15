@@ -21,12 +21,11 @@ CAN_TAP_IMAGE="can_output_test_bringup:can-output-fvp-tap"
 source "${ROOT_DIR}/.github/scripts/ci-helpers.sh"
 # The environment run-zephyr-fvp-ci.sh sets around a Zephyr configure, for
 # the same reasons (see there): idlc's libraries, the message prefixes, no
-# CMAKE_PREFIX_PATH, nano-ros's checkout. `nros run` re-enters the build, so
-# the test inherits it.
+# CMAKE_PREFIX_PATH (and no NROS_REPO_DIR, which nano-ros does not read).
+# `nros run` re-enters the build, so the test inherits it.
 add_ros_lib_paths
 source_ament_env
 export CMAKE_PREFIX_PATH=""
-export NROS_REPO_DIR="${ROOT_DIR}/modules/nros"
 
 ensure_zephyr_workspace()
 {
