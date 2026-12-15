@@ -204,12 +204,14 @@ knobs.log.max_level = "info"
 #     and a server step reaches the stamps within one interval (measured
 #     1.5 s). actuation_module/test/run-fvp-tap-resync.sh checks it (the
 #     Zephyr FVP CI job). The thread's stack is 16384 bytes
-#     (clock.sntp_resync_stack_bytes). 7024 bytes were measured around the
-#     same sntp_simple call on the FVP, and nano-ros's 8192 default left
-#     ~1 KiB: from nightly-2026-12-13 its re-sync thread also prints each
-#     early answer's timing (nano-ros #5795's diagnostic), and the FVP tap
-#     image overflowed that stack on the second answer ("Stack overflow on
-#     CPU 3, nros_sntp_resync_tid"), so the island stopped re-syncing.
+#     (clock.sntp_resync_stack_bytes). Zephyr 3.7's zsock_poll keeps
+#     CONFIG_NET_SOCKETS_POLL_MAX poll events on the caller's stack, and
+#     prj-actuation.conf sets 256 of them, so sntp_simple's poll alone takes
+#     256 x 40 = 10,240 bytes; the thread analyzer measured a 13,776-byte peak
+#     on fvp-tap-stats (nano-ros #6729). An 8192-byte stack overflowed on the
+#     second answer ("Stack overflow on CPU 3, nros_sntp_resync_tid") and the
+#     island silently stopped re-syncing. nano-ros now refuses a re-sync
+#     stack below the poll array plus 4 KiB on 64-bit (14,336 at 256).
 #   - user-mode FVP images: 0 (one exchange at boot). They latch `platform`
 #     when the internet server does not answer, and the lane does not check a
 #     step there.
