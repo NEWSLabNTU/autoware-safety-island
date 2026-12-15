@@ -10,8 +10,28 @@ CAN and CARLA implementation plan
 Corrected dual-runtime plan for classic CAN from the Safety Island into a
 CARLA ego. This page is the implementation source of truth for the stacked
 work in https://github.com/autowarefoundation/autoware-safety-island/issues/43.
+
+.. note::
+
+   The FVP transport below (the island's UDP tunnel, one datagram per
+   three-frame command, and ``demo/can_tunnel_bridge/``) has been replaced
+   by nano-ros's udp frame-driver backend (``[image.<id>.can] driver =
+   "udp"``, one datagram per frame) and ``nros dev can-gateway``. See
+   :doc:`can_output` and :doc:`can_carla_integration`. The plan is kept as
+   written.
 It supersedes the original open-loop sketch in :doc:`can_carla_integration`
 where the two disagree.
+
+.. note::
+
+   On the nano-ros branch ``build.sh`` has no ``--control-output`` option:
+   it went with the CycloneDDS lanes, and the controller's output mode is
+   fixed per bringup image (``freertos-posix`` ``DDS_AND_CAN`` on the CAN
+   stub, ``fvp`` / ``fvp-tap`` ``DDS_ONLY``, ``s32z`` ``DDS_AND_CAN``). The
+   ``--control-output`` builds below describe the upstream lanes. Here the
+   CAN paths run in the ``--can-output-test`` programs: ``freertos-posix``
+   adds the SocketCAN ``can_vcan_sender``, ``zephyr-fvp --network tap``
+   builds ``CAN_ONLY`` over the UDP tunnel (:doc:`../user_guide/testing`).
 
 The placeholder frame contract in :doc:`can_output` is unchanged: IDs
 ``0x100`` / ``0x101`` / ``0x102``, classic 8-byte DLC, existing scaling.
@@ -209,8 +229,8 @@ FreeRTOS POSIX
 Backend isolation
 =================
 
-``platform_network.h`` already special-cases ``PLATFORM_FREERTOS_S32Z2``
-and ``PLATFORM_FREERTOS_X5H`` before the generic FreeRTOS header.
+``platform_network.h`` already special-cases the S32Z2 and X5H platforms
+before the generic FreeRTOS header (both cases were removed in phase 15).
 ``platform_can.h`` must do the same:
 
 - ``actuation_module/freertos/CMakeLists.txt`` defines

@@ -11,7 +11,7 @@ The safety island hosts the Autoware trajectory follower and talks to the
 main compute over DDS. This page describes how the pieces fit together at
 runtime on the supported runtime targets. The controller logic is shared
 across backends via a platform abstraction layer
-(``actuation_module/include/platform/``); Zephyr and FreeRTOS targets provide
+(``actuation_module/src/asi_common/include/platform/``); Zephyr and FreeRTOS targets provide
 different backend implementations under that layer.
 
 ************************
@@ -77,10 +77,10 @@ interface. The key tunables are shared across the domains:
 Controller node
 **********************
 
-The entry point is ``actuation_module/src/main.cpp``. It brings up DHCP,
-optionally syncs time via SNTP (``CONFIG_ENABLE_SNTP``), and instantiates
+The entry point is ``actuation_module/src/main.cpp``. It brings up DHCP
+and instantiates
 a single ``Controller`` node. The controller is defined in
-``actuation_module/src/autoware/autoware_trajectory_follower_node/src/controller_node.cpp``.
+``actuation_module/src/controller_pkg/autoware_trajectory_follower_node/src/controller_node.cpp``.
 
 At construction the controller:
 
@@ -103,7 +103,7 @@ At construction the controller:
 RTOS primitives
 ****************
 
-The ``common`` abstraction layer under ``actuation_module/include/common/``
+The ``common`` abstraction layer under ``actuation_module/src/asi_common/include/common/``
 hides runtime-specific primitives behind small interfaces:
 
 - ``node/node.hpp`` — thread and timer wrappers. The common code uses a
@@ -112,7 +112,7 @@ hides runtime-specific primitives behind small interfaces:
 - ``dds/`` — CycloneDDS publisher/subscriber templates with ROS 2
   topic-name translation.
 - ``clock/clock.hpp`` — monotonic clock, optional SNTP-backed wall clock.
-- ``logger/logger.hpp`` — throttled logging.
+- ``logger/logger.hpp`` — ``log_*`` macros over nano-ros's log sink, gated by its compile-time floor.
 
 This layering means replacing the RTOS backend is a question of swapping
 these four headers, not rewriting the controller. The FreeRTOS backend

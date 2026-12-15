@@ -17,8 +17,10 @@ Release assets
 **************
 
 Every release from v0.2.0 on carries these assets, each listed in
-``sha256sums.txt``. From v0.4.0 on, the FreeRTOS POSIX runtime is published
-once per architecture; v0.2.0 and v0.3.0 publish a single amd64 binary named
+``sha256sums.txt``. On the nano-ros branch the FreeRTOS POSIX runtime is
+published as a per-architecture archive holding the binary and the CycloneDDS
+library it links, for linux/amd64 only so far (the nano-ros pin set does not
+yet cover arm64 hosts); v0.2.0 and v0.3.0 publish a single amd64 binary named
 ``actuation_freertos``.
 
 .. list-table::
@@ -27,9 +29,10 @@ once per architecture; v0.2.0 and v0.3.0 publish a single amd64 binary named
 
    * - Asset
      - Contents
-   * - ``actuation_freertos-x86_64``, ``actuation_freertos-aarch64``
-     - FreeRTOS POSIX runtime for linux/amd64 and linux/arm64, named as
-       ``uname -m`` prints the architecture. Domain 2, ``DDS_ONLY`` output,
+   * - ``actuation_freertos-x86_64.tar.gz``
+     - FreeRTOS POSIX runtime for linux/amd64, named as ``uname -m`` prints
+       the architecture: ``actuation_freertos`` and the
+       ``libddsc.so.0`` it loads. Domain 2, ``DDS_ONLY`` output,
        compile-time DDS interface ``lo``. Built in the 22.04-based
        devcontainer on each architecture's own runner; release CI runs each in
        plain ``ubuntu:22.04`` and ``ubuntu:24.04`` containers before
@@ -52,49 +55,43 @@ Pin by release and checksum rather than copying the files:
 .. code-block:: console
 
   $ TAG=v0.4.0
-  $ BIN=actuation_freertos-$(uname -m)
+  $ ARCHIVE=actuation_freertos-$(uname -m).tar.gz
   $ BASE=https://github.com/autowarefoundation/autoware-safety-island/releases/download/${TAG}
-  $ curl -fsSL -O "${BASE}/${BIN}" -O "${BASE}/bridge-config.yaml" \
+  $ curl -fsSL -O "${BASE}/${ARCHIVE}" -O "${BASE}/bridge-config.yaml" \
       -O "${BASE}/cyclonedds-domain2.xml" -O "${BASE}/sha256sums.txt"
   $ sha256sum --check --ignore-missing sha256sums.txt
-  $ chmod +x "${BIN}"
+  $ tar -xzf "${ARCHIVE}"
 
-The binary needs only glibc, ``libstdc++`` and ``libgcc``, which every Ubuntu
-base image ships. CycloneDDS is linked statically.
+Besides the bundled ``libddsc.so.0`` the binary needs only glibc,
+``libstdc++`` and ``libgcc``, which every Ubuntu base image ships. Run it with
+the archive's directory on the loader path (``LD_LIBRARY_PATH=.``).
 
 *********************************
 Selecting the DDS interface
 *********************************
 
-``SI_DDS_INTERFACE`` overrides the compile-time
-``CONFIG_DDS_NETWORK_INTERFACE`` at runtime (POSIX build only), so one binary
+The POSIX build takes its Cyclone DDS interface at runtime from Cyclone's own
+``CYCLONEDDS_URI``, read when the runtime opens its DDS session, so one binary
 serves loopback CI and a LAN:
 
 .. list-table::
-   :widths: 35 65
+   :widths: 45 55
    :header-rows: 1
 
-   * - ``SI_DDS_INTERFACE``
+   * - ``CYCLONEDDS_URI``
      - Effect
    * - unset
-     - Use the compile-time value (``lo`` in releases).
-   * - ``lo``, ``eth0``, ...
-     - Select the interface by name.
-   * - ``192.168.1.10``
-     - Select the interface that owns this IPv4 address.
-   * - ``auto`` or empty
      - Let CycloneDDS pick an interface.
+   * - ``<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>``
+     - Select the interface by name (``lo``, ``eth0``, ...).
+   * - ``<General><Interfaces><NetworkInterface address="192.168.1.10"/></Interfaces></General>``
+     - Select the interface that owns this IPv4 address.
+   * - ``file:///path/to/cyclonedds.xml``
+     - Take the interface, and anything else, from a file.
 
-The startup log records the choice and where it came from:
-
-.. code-block:: text
-
-  Network interface (by name): lo [SI_DDS_INTERFACE]
-  Actuation Safety Island is Live
-  Waiting for acceleration data
-
-``Waiting for ... data`` repeats until the bridged inputs arrive. An interface
-that does not exist makes DDS domain creation fail and the process exit.
+Entries combine, comma-separated, later ones on top. A named interface that
+does not exist makes DDS session creation fail (``RMW session open failed``)
+and the runtime stop before ``Actuation Safety Island is Live``.
 
 ``lo`` is not multicast-capable on Linux, so CycloneDDS disables multicast on
 it and discovers peers by unicast. Pin the bridge's domain 2 to the same
@@ -137,7 +134,8 @@ The other runtime switches (``SI_SUPERVISION_MODE``, ``SI_TRAJECTORY_SOURCE``,
 
 .. code-block:: console
 
-  $ SI_DDS_INTERFACE=lo ./actuation_freertos-$(uname -m)
+  $ CYCLONEDDS_URI='<General><Interfaces><NetworkInterface name="lo"/></Interfaces></General>' \
+      LD_LIBRARY_PATH=. ./actuation_freertos
 
 **************************************
 Keeping Autoware's own controller off

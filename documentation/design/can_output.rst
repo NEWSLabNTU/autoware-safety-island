@@ -16,22 +16,42 @@ mode.
 Output modes
 **********************
 
-``CONFIG_CONTROL_CMD_OUTPUT_*`` selects one mode at build time:
+The launch arg ``control_output`` (``system.launch.xml``, passed to the node
+as a parameter) selects one mode at run time:
 
-- ``DDS_ONLY`` — publish ``/control/trajectory_follower/control_cmd`` only.
+- ``DDS_ONLY`` (the default) — publish
+  ``/control/trajectory_follower/control_cmd`` only.
 - ``CAN_ONLY`` — send CAN frames only.
 - ``DDS_AND_CAN`` — publish DDS and send CAN frames.
 
-Current defaults:
+An image binds it in its ``[image.<id>] args`` row of ``system.toml``; no
+image does today, so every image runs ``DDS_ONLY``. An unknown value falls
+back to ``DDS_ONLY``.
 
-- ``zephyr-fvp``: ``DDS_ONLY``. TAP plus the UDP tunnel selects
-  ``CAN_ONLY`` or ``DDS_AND_CAN`` explicitly.
-- ``zephyr-s32z``: ``DDS_AND_CAN``.
-- ``freertos-posix``: ``DDS_ONLY``. SocketCAN is selected with
-  ``--control-output CAN_ONLY`` or ``DDS_AND_CAN`` and
-  ``SAFETY_ISLAND_CAN_IFACE``. The in-memory mock is test-only.
-- ``freertos-s32z2`` / ``freertos-x5h``: ``DDS_ONLY``; CAN is not part of
-  this stack on those targets.
+The CAN output goes through nano-ros's platform CAN frame driver
+(``<nros/platform_can.h>``, RFC-0132) through nano-ros's C++ wrapper,
+``rclcpp::can::Bus`` (``<rclcpp/can.hpp>``), held by
+``common/can/control_command_can_output.hpp``. The board selects the backend and the image
+names the device; the island keeps the frame ids, the payload layout and the
+classic / FD choice. Whether an image can send CAN at all:
+
+- ``zephyr-fvp``: no backend (``CONFIG_CONTROL_CMD_CAN_OUTPUT`` and
+  ``CONFIG_CAN`` off): nano-ros's fail-loud defaults, so a CAN mode fails at
+  init. The tap
+  network's ``--can-output-test`` program builds it over nano-ros's udp
+  frame-driver backend (``[image.can-output-fvp-tap.can] driver = "udp"``):
+  one frame per datagram to the host, where ``nros dev can-gateway`` puts it
+  on a SocketCAN interface.
+- ``zephyr-s32z``: built (native CAN, nano-ros's Zephyr backend).
+- ``freertos-posix``: built, on nano-ros's SocketCAN backend. The image names
+  its device, ``[image.freertos-posix.can] device = "vcan0"`` in
+  ``controller_bringup/system.toml``.
+- ``freertos-an536``, ``freertos-s32z2``: built, on nano-ros's fail-loud
+  defaults: the CAN open returns "not supported", so a CAN mode fails at
+  start (``CAN_ONLY`` exits; ``DDS_AND_CAN`` keeps DDS).
+- The census's host build links nano-ros's CAN mock.
+
+``build.sh`` has no ``--control-output`` option.
 
 **********************
 Frame format
@@ -108,23 +128,25 @@ a deterministic check uses the CAN-FD frame ``0x103`` below, which carries all
 three payloads in one frame.
 
 ``freertos-posix`` can instead send the same three payloads as one 24-byte
-CAN-FD frame ``0x103`` when ``SAFETY_ISLAND_CAN_FORMAT=fd`` is set. That mode
+CAN-FD frame ``0x103`` when the launch arg ``can_format`` is ``fd``. That mode
 is opt-in and documented in :doc:`can_fd`; every other runtime stays classic.
 
 **********************
 Backends
 **********************
 
-Zephyr uses the selected ``zephyr,canbus`` device. The S32Z ``@D`` overlay sets
-this to ``&can0`` in ``actuation_module/boards/s32z270dc2_rtu0_r52@D.overlay``.
+Zephyr uses the ``nros,can`` chosen device, else ``zephyr,canbus``. On the
+S32Z270 RTU0 that is ``&can0``, which Zephyr's own board devicetree
+(``s32z2xxdc2_s32z270_rtu0.dts``) chooses.
 Real bus validation requires the board CAN pins to be connected to an external
 CAN transceiver and bus.
 
-``freertos-posix`` uses Linux SocketCAN when CAN output is enabled and
-``SAFETY_ISLAND_CAN_IFACE`` is set. The in-memory mock is compiled only
-into ``--can-output-test``. That test program
-(``actuation_module/test/can_output_test.cpp``) validates the encoder,
-output modes, and recorded mock frames.
+``freertos-posix`` uses Linux SocketCAN on the image's device
+(``[image.<id>.can] device``). To use another interface, change that row.
+The Zephyr test program ``--can-output-test``
+(``actuation_module/src/asi_tests/asi_can_output_test_zephyr/src/can_output_test.cpp``) validates the encoder and
+the output modes over the FVP's CAN loopback controller, or over the UDP
+tunnel on the tap network.
 
 Host SocketCAN (``vcan`` or a real adapter), the Zephyr FVP UDP tunnel, and
 the CARLA ego bridge are specified in :doc:`can_carla_integration` and

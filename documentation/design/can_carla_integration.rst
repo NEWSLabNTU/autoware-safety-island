@@ -7,6 +7,17 @@
 CAN and CARLA integration
 #########################
 
+.. note::
+
+   On the nano-ros branch ``build.sh`` has no ``--control-output`` option:
+   it went with the CycloneDDS lanes, and the controller's output mode is
+   fixed per bringup image (``freertos-posix`` ``DDS_AND_CAN`` on the CAN
+   stub, ``fvp`` / ``fvp-tap`` ``DDS_ONLY``, ``s32z`` ``DDS_AND_CAN``). The
+   ``--control-output`` builds below describe the upstream lanes. Here the
+   CAN paths run in the ``--can-output-test`` programs: ``freertos-posix``
+   adds the SocketCAN ``can_vcan_sender``, ``zephyr-fvp --network tap``
+   builds ``CAN_ONLY`` over the UDP tunnel (:doc:`../user_guide/testing`).
+
 Drive a CARLA ego vehicle from Safety Island control output over classic CAN.
 CARLA has no native CAN interface, so a host bridge stands in for the vehicle
 ECU: SocketCAN RX, decode the placeholder frames from :doc:`can_output`, apply
@@ -52,8 +63,8 @@ Shared decisions
 - **Mock is test-only.** Runtime CAN output does not fall back to the
   in-memory recorder when no interface is configured.
 - **CAN-FD is opt-in.** ``freertos-posix`` can send one 24-byte ``0x103``
-  frame instead of the classic three (``SAFETY_ISLAND_CAN_FORMAT=fd`` plus
-  ``bridge.py --can-format fd``). Every other runtime stays classic; see
+  frame instead of the classic three (launch arg ``can_format`` = ``fd``
+  plus ``bridge.py --can-format fd``). Every other runtime stays classic; see
   :doc:`can_fd`.
 
 **********************
@@ -66,11 +77,10 @@ planning or Open AD Kit.
 Components
 ==========
 
-1. **SocketCAN backend** for ``freertos-posix``. Isolated with
-   ``PLATFORM_FREERTOS_POSIX`` so Linux ``PF_CAN`` never enters S32Z2/X5H
-   builds. ``SAFETY_ISLAND_CAN_IFACE`` (for example ``vcan0``) is required
-   at runtime; missing or unopenable interface fails ``can_init()``. The
-   in-memory mock is compiled only into ``--can-output-test``.
+1. **SocketCAN backend** for ``freertos-posix``: nano-ros's platform CAN
+   frame driver, selected by the board, so Linux ``PF_CAN`` never enters
+   S32Z2 builds. The image names the interface (``[image.<id>.can] device``,
+   ``vcan0``); a missing or unopenable interface fails the CAN open.
 2. **Python host decoder** in ``demo/can_carla_bridge/``. ``0x102`` is the
    commit marker: require fresh ``0x100`` and ``0x101``, a matching CRC over
    the three payloads (:doc:`can_output`), wrapping sequence
@@ -101,7 +111,7 @@ Demo and validation
 
 - Host: ``ip link add vcan0 type vcan`` and bring it up.
 - Build ``freertos-posix`` with ``--control-output CAN_ONLY`` or
-  ``DDS_AND_CAN``, ``SAFETY_ISLAND_CAN_IFACE=vcan0``.
+  ``DDS_AND_CAN``; the image's CAN device is ``vcan0``.
 - Run the bridge against CARLA 0.9.16, confirm the ego steers/throttles.
 - CI: privilege-free encoder/decoder/mock tests, plus a capability-gated
   ``vcan`` integration job. No GPU, no CARLA container.
@@ -224,10 +234,12 @@ Same as PR 1, except the producer:
 
 - Build ``zephyr-fvp`` with ``--network tap --control-output CAN_ONLY``
   (or ``DDS_AND_CAN``).
-- FVP ``192.168.10.2`` sends one UDP datagram per command to
-  ``192.168.10.1:5555``.
-- ``demo/can_tunnel_bridge/`` validates the datagram and injects classic
-  frames onto ``vcan0``.
+- FVP ``192.168.10.2`` sends one UDP datagram per frame to
+  ``192.168.10.1:5555`` (nano-ros's udp frame-driver backend, RFC-0132's
+  I53 amendment; until 2026-12 the island's own tunnel sent one datagram
+  per three-frame command).
+- ``nros dev can-gateway`` checks each datagram's version and sequence and
+  puts the frame on ``vcan0``.
 - Rosbag or canned DDS inputs on domain 2. No Open AD Kit.
 
 Closed-loop
@@ -240,12 +252,11 @@ Same Open AD Kit rules as PR 2 (``CAN_ONLY``, sensors-only
 Kconfig
 =======
 
-``CONTROL_CMD_OUTPUT_CAN_ONLY`` / ``DDS_AND_CAN`` must not ``select CAN``.
-Only ``CONFIG_CONTROL_CMD_CAN_TRANSPORT_NATIVE`` selects ``CAN``.
-``CONFIG_CONTROL_CMD_CAN_TRANSPORT_UDP_TUNNEL`` selects ``NET_UDP`` /
-``NET_IPV4`` and does not require ``zephyr,canbus``.
-``platform_can.h`` includes ``zephyr_can_udp_tunnel.h`` on the TAP path
-so ``zephyr_can.h`` is not compiled.
+``CONTROL_CMD_CAN_OUTPUT`` selects ``CAN`` unless the image's
+``[image.<id>.can]`` row says ``driver = "udp"`` (nano-ros's promptless
+``NROS_CAN_UDP``). The TAP path then links nano-ros's udp backend
+(``can_udp.c``) in place of its Zephyr CAN backend, needs ``NET_SOCKETS`` /
+``NET_UDP`` / ``NET_IPV4`` and no ``zephyr,canbus``.
 
 Watchdog
 ========

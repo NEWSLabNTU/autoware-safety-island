@@ -25,9 +25,11 @@ Inside the development container:
 
   $ ./build.sh --platform zephyr-s32z
 
-The ``@D`` variant selects the RTU0 core on domain D, which is the
-configuration the board overlay targets. ``build.sh`` maps ``zephyr-s32z`` to
-the Zephyr board target ``s32z270dc2_rtu0_r52@D``.
+``build.sh`` runs ``nros build s32z``: the image ``[image.s32z]`` in
+``actuation_module/src/controller_bringup/system.toml`` names
+nano-ros's board ``s32z270-rtu0-zephyr``, whose descriptor names the Zephyr
+board ``s32z2xxdc2@D/s32z270/rtu0`` (board revision D, the ARM Automotive
+Kit).
 
 Resulting binary:
 
@@ -39,24 +41,28 @@ Resulting binary:
 Board-specific notes
 **********************
 
-The S32Z configuration lives in three files alongside the default
-``prj_actuation.conf``:
+The S32Z configuration lives in nano-ros's board package, Zephyr's own
+revision-D board files and the image's own fragments, applied after the
+application's settings
+(``actuation_module/src/controller_bringup/zephyr/prj-actuation.conf``, which
+also states ``CONFIG_MAIN_STACK_SIZE`` and the C++ runtime the board leaves to
+the image):
 
-- ``actuation_module/boards/s32z270dc2_rtu0_r52.overlay`` — base devicetree
-  overlay. Places code in ``sram2`` and pins a unique MAC address on
+- nano-ros ``packages/boards/nros-board-zephyr/boards/s32z270-rtu0-zephyr/``
+  -- the board package (``s32z270-rtu0-zephyr``), which ``nros build``
+  applies. Its overlay places code in ``sram2``, pins a MAC address on
   ``enetc_psi0`` (working around `Zephyr #61478
-  <https://github.com/zephyrproject-rtos/zephyr/issues/61478>`_). Picked
-  up automatically by Zephyr's standard board-overlay discovery when
-  building the ``s32z270dc2_rtu0_r52@D`` target (filename matches the
-  board name).
-- ``actuation_module/boards/s32z270dc2_rtu0_r52@D.overlay`` — variant used
-  by this project. Switches the console to UART9 and pins the PHY to
-  index 2. Layered on top of the base overlay via
-  ``EXTRA_DTC_OVERLAY_FILE``, which ``build.sh`` sets when ``-t
-  s32z270dc2_rtu0_r52@D`` is selected.
-- ``actuation_module/boards/s32z270dc2_rtu0_r52_actuation.conf`` — Kconfig
-  fragment. Names the DDS interface ``ethernet@74b00000`` and raises the
-  NXP S32 RX thread stack to 16 KiB.
+  <https://github.com/zephyrproject-rtos/zephyr/issues/61478>`_) and pins the
+  PHY to index 2. Zephyr's revision-D overlay switches the console to UART9;
+  its RTU0 devicetree selects ``&can0`` as ``zephyr,canbus``.
+- ``actuation_module/src/controller_bringup/zephyr/prj-s32z.conf`` -- the
+  image's Kconfig fragment (``[image.s32z] os_config``). Names the DDS
+  interface ``ethernet@74b00000`` and raises the NXP S32 RX thread stack to
+  16 KiB.
+- The board descriptor's ``[knobs.zephyr] heap_size`` sizes the nros heap at
+  2 MiB (the R52 is 32-bit, and the image has to fit the 7 MiB SRAM).
+- ``actuation_module/west.yml`` names ``hal_nxp``, which nano-ros's own west
+  allowlist leaves out.
 
 **********
 Flashing
