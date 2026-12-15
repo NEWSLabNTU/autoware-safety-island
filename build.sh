@@ -19,8 +19,6 @@ NC='\033[0m'
 ROOT_DIR=$(dirname "$(realpath "$0")")
 set -e
 set -u
-CYCLONEDDS_HOST_BUILD_DIR=${CYCLONEDDS_HOST_BUILD_DIR:-"${ROOT_DIR}/build/cyclonedds_host"}
-CYCLONEDDS_HOST_PREFIX=${CYCLONEDDS_HOST_PREFIX:-"${CYCLONEDDS_HOST_BUILD_DIR}/out"}
 CYCLONEDDS_TARGET_BUILD_DIR=${CYCLONEDDS_TARGET_BUILD_DIR:-"${ROOT_DIR}/build/cyclonedds_target"}
 CYCLONEDDS_TARGET_PREFIX=${CYCLONEDDS_TARGET_PREFIX:-"${ROOT_DIR}/build/cyclonedds_target_out"}
 
@@ -31,17 +29,10 @@ BUILD_DIR_SET=0
 BUILD_PLATFORM="zephyr-fvp"
 BUILD_PLATFORM_SET=0
 NETWORK_PROFILE="default"
-PARAM_PROFILE="after"
-DDS_NETWORK_INTERFACE=""
-CONTROL_CMD_OUTPUT_MODE=""
-# Repeatable pass-through for ad hoc CMake cache entries (e.g. instrumented
-# CI builds), forwarded verbatim as -D<value> to the freertos-x5h cmake
-# configure call in build_freertos_x5h(). Empty by default and only ever
-# appended to by --cmake-define, so leaving it unused (as every platform
-# other than freertos-x5h does today) is behaviourally identical to it not
-# existing.
-EXTRA_CMAKE_ARGS=()
-RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-s32z2" "freertos-x5h")
+TRACE_ENABLED=0
+TRACE_STATS_ENABLED=0
+TRACE_RING_ENABLED=0
+RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-s32z2" "freertos-an536")
 ZEPHYR_TARGET_LIST=("fvp_baser_aemv8r_smp" "s32z270dc2_rtu0_r52@D")
 ZEPHYR_TARGET=${ZEPHYR_TARGET_LIST[0]} # Default target is fvp_baser_aemv8r_smp
 ZEPHYR_TARGET_SET=0
@@ -52,40 +43,44 @@ function usage() {
   echo -e "${GREEN}    --platform         ${NC}Runtime target: ${RUNTIME_TARGET_LIST[*]}."
   echo -e "${GREEN}                         default: zephyr-fvp.${NC}"
   echo -e "${GREEN}    --network          ${NC}Network profile: default, tap. tap is valid for zephyr-fvp."
-  echo -e "${GREEN}    --dds-interface    ${NC}DDS interface/IP selector for FreeRTOS targets."
-  echo -e "${GREEN}    --control-output   ${NC}Control output: DDS_ONLY, CAN_ONLY, DDS_AND_CAN."
-  echo -e "${GREEN}                         FreeRTOS and zephyr-fvp (CAN modes on FVP need --network tap).${NC}"
-  echo -e "${GREEN}    --cmake-define     ${NC}Extra CMake cache entry KEY=VALUE, forwarded as -DKEY=VALUE."
-  echo -e "${GREEN}                         Repeatable. freertos-x5h only."
-  echo -e "${GREEN}    --param-profile    ${NC}Actuation parameter profile: after (default), before."
-  echo -e "${GREEN}                         freertos-x5h only (MRM before/after demo).${NC}"
   echo -e "${GREEN}    -t                 ${NC}Zephyr target board: ${ZEPHYR_TARGET_LIST[*]}"
   echo -e "${GREEN}                         default: ${ZEPHYR_TARGET_LIST[0]}.${NC}"
   echo -e "${GREEN}    -d                 ${NC}Build directory. Default: ${BUILD_DIR}."
+  echo -e "${GREEN}    --trace-stats      ${NC}Thread runtime scheduling statistics only (no CTF)."
+  echo -e "${GREEN}    --trace-ring       ${NC}CTF into an overwrite-oldest RAM ring (flight recorder)."
+  echo -e "${GREEN}    --trace            ${NC}Zephyr FVP only: build with CTF tracing + thread runtime"
+  echo -e "${GREEN}                         stats, streaming the trace to uart1. See"
+  echo -e "${GREEN}                         documentation/design/rt_evaluation_zephyr.rst.${NC}"
+  echo -e "${GREEN}    --run              ${NC}Zephyr only: start the model for an already-built -d"
+  echo -e "${GREEN}                         directory, in the same environment the build had.${NC}"
+  echo -e "${GREEN}    --dev-cli          ${NC}Build the nros CLI from modules/nros (NROS_DEV_CLI=1)"
+  echo -e "${GREEN}                         instead of the release actuation_module/nros-toolchain.toml pins.${NC}"
   echo -e "${GREEN}    -c                 ${NC}Clean all builds and exit."
   echo -e "${GREEN}    -h                 ${NC}Display the usage and exit."
   echo ""
   echo -e "${GREEN}    Optional arguments to build test programs:${NC}"
-  echo -e "${GREEN}    --unit-test        ${NC}Build unit test program."
+  echo -e "${GREEN}    --unit-test        ${NC}Build the unit test program (Zephyr FVP; elsewhere nros run unit_test_bringup:unit-test-<board>)."
   echo -e "${GREEN}    --dds-publisher    ${NC}Build DDS publisher test program."
   echo -e "${GREEN}    --dds-subscriber   ${NC}Build DDS subscriber test program."
-  echo -e "${GREEN}    --can-output-test  ${NC}Build CAN output test program."
-  echo -e "${GREEN}    --dds-loopback-test${NC}Build Zephyr DDS loopback test program."
+  echo -e "${GREEN}    --can-output-test  ${NC}Build CAN output test program (freertos-posix: the"
+  echo -e "${GREEN}                       ${NC}controller image plus the can_vcan_sender host program)."
+  echo -e "${GREEN}    --dds-loopback-test${NC}Build the Zephyr DDS loopback test program (--trace-stats:"
+  echo -e "${GREEN}                       ${NC}its dds-loopback-fvp-stats image)."
+  echo -e "${GREEN}                       ${NC}The unit and DDS loopback tests are images on every board:"
+  echo -e "${GREEN}                       ${NC}actuation_module/src/test_bringup (nros run <program>_bringup:<board>)."
   echo ""
   echo -e "${GREEN}    Runtime target matrix:${NC}"
   echo -e "    zephyr-fvp       Zephyr on Arm FVP for local validation / AVH."
   echo -e "    zephyr-s32z      Zephyr on S32Z hardware."
   echo -e "    freertos-posix   FreeRTOS POSIX runtime for local validation."
-  echo -e "    freertos-s32z2   FreeRTOS on S32Z2 hardware."
-  echo -e "    freertos-x5h     FreeRTOS on R-Car X5H hardware (full actuation module + CycloneDDS + lwIP-over-RPMsg)."
+  echo -e "    freertos-posix-carla  The POSIX runtime bound to the CARLA ego (integration/carla)."
+  echo -e "    freertos-s32z2   FreeRTOS on S32Z2 hardware (nano-ros lane, phase-4 W5.b)."
+  echo -e "    freertos-an536   FreeRTOS on QEMU mps3-an536 (emulated Cortex-R52; phase-6)."
   echo ""
   echo -e "${GREEN}    Examples:${NC}"
   echo -e "    $0 --platform zephyr-fvp --network tap -d build/zephyr-fvp-tap"
-  echo -e "    $0 --platform zephyr-fvp --network tap --control-output CAN_ONLY -d build/zephyr-fvp-tap-can"
-  echo -e "    $0 --platform freertos-posix -d build/freertos-posix --dds-interface wlp2s0 --control-output DDS_ONLY"
-  echo -e "    $0 --platform freertos-s32z2 -d build/freertos-s32z2 --dds-interface 192.168.0.105"
-  echo -e "    $0 --platform freertos-x5h -d build/freertos-x5h"
-  echo -e "    $0 --platform freertos-x5h -d build/freertos-x5h-diag --cmake-define X5H_DIAG_TASK_TABLE=ON --cmake-define CONFIG_DDS_LOG_LEVEL=3"
+  echo -e "    $0 --platform freertos-posix -d build/freertos-posix"
+  echo -e "    $0 --platform freertos-s32z2 -d build/freertos-s32z2"
 }
 
 function require_arg() {
@@ -128,33 +123,18 @@ function parse_args() {
         NETWORK_PROFILE="$2"
         shift 2
         ;;
-      --dds-interface)
-        require_arg "$1" "${2:-}"
-        DDS_NETWORK_INTERFACE="$2"
-        shift 2
+      --dev-cli)
+        # Build the nros CLI from modules/nros instead of the pinned release
+        # (scripts/nros-cli.sh): for nano-ros changes no release has yet.
+        export NROS_DEV_CLI=1
+        shift
         ;;
-      --control-output)
-        require_arg "$1" "${2:-}"
-        CONTROL_CMD_OUTPUT_MODE="$2"
-        shift 2
-        ;;
-      --cmake-define)
-        require_arg "$1" "${2:-}"
-        EXTRA_CMAKE_ARGS+=("-D$2")
-        shift 2
-        ;;
-      --param-profile)
-        require_arg "$1" "${2:-}"
-        case "$2" in
-          before|after)
-            PARAM_PROFILE="$2"
-            ;;
-          *)
-            echo -e "${RED}--param-profile must be 'before' or 'after', got '$2'${NC}" 1>&2
-            exit 1
-            ;;
-        esac
-        shift 2
+      --run)
+        # Start the model for an ALREADY-BUILT -d directory, in the same
+        # environment a build gets. See ZEPHYR_RUN_ONLY in
+        # build_zephyr_actuation_module for why the run has to come from here.
+        ZEPHYR_RUN_ONLY=1
+        shift
         ;;
       --unit-test)
         BUILD_TEST_FLAG=1
@@ -174,6 +154,21 @@ function parse_args() {
         ;;
       --dds-loopback-test)
         BUILD_TEST_FLAG=5
+        shift
+        ;;
+      --trace)
+        TRACE_ENABLED=1
+        shift
+        ;;
+      --trace-ring)
+        # Implies --trace: the ring chooses WHERE the stream goes, it does not
+        # turn tracing on.
+        TRACE_ENABLED=1
+        TRACE_RING_ENABLED=1
+        shift
+        ;;
+      --trace-stats)
+        TRACE_STATS_ENABLED=1
         shift
         ;;
       -t)
@@ -241,6 +236,15 @@ function normalize_platform() {
         BUILD_DIR="build/freertos-posix"
       fi
       ;;
+    freertos-posix-carla)
+      if [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
+        echo -e "${RED}-t is only valid for Zephyr platforms${NC}" 1>&2
+        exit 1
+      fi
+      if [ "${BUILD_DIR_SET}" = "0" ]; then
+        BUILD_DIR="build/freertos-posix-carla"
+      fi
+      ;;
     freertos-s32z2)
       if [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
         echo -e "${RED}-t is only valid for Zephyr platforms${NC}" 1>&2
@@ -250,13 +254,13 @@ function normalize_platform() {
         BUILD_DIR="build/freertos-s32z2"
       fi
       ;;
-    freertos-x5h)
+    freertos-an536)
       if [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
         echo -e "${RED}-t is only valid for Zephyr platforms${NC}" 1>&2
         exit 1
       fi
       if [ "${BUILD_DIR_SET}" = "0" ]; then
-        BUILD_DIR="build/freertos-x5h"
+        BUILD_DIR="build/freertos-an536"
       fi
       ;;
     *)
@@ -277,62 +281,9 @@ function normalize_platform() {
     exit 1
   fi
 
-  if [ -n "${DDS_NETWORK_INTERFACE}" ] && [ "${BUILD_PLATFORM}" != "freertos-posix" ] && [ "${BUILD_PLATFORM}" != "freertos-s32z2" ] && [ "${BUILD_PLATFORM}" != "freertos-x5h" ]; then
-    echo -e "${RED}--dds-interface is only valid for --platform freertos-posix, freertos-s32z2, or freertos-x5h${NC}" 1>&2
+  if [ "${BUILD_PLATFORM}" = "freertos-s32z2" ] && [ "${BUILD_TEST_FLAG}" != "0" ]; then
+    echo -e "${RED}Test build options are not supported for --platform freertos-s32z2${NC}" 1>&2
     exit 1
-  fi
-
-  if [ -n "${CONTROL_CMD_OUTPUT_MODE}" ] && [ "${BUILD_PLATFORM}" != "freertos-posix" ] && [ "${BUILD_PLATFORM}" != "freertos-s32z2" ] && [ "${BUILD_PLATFORM}" != "freertos-x5h" ] && [ "${BUILD_PLATFORM}" != "zephyr-fvp" ]; then
-    echo -e "${RED}--control-output is only valid for --platform freertos-posix, freertos-s32z2, freertos-x5h, or zephyr-fvp${NC}" 1>&2
-    exit 1
-  fi
-
-  if [ "${#EXTRA_CMAKE_ARGS[@]}" -gt 0 ] && [ "${BUILD_PLATFORM}" != "freertos-x5h" ]; then
-    echo -e "${RED}--cmake-define is only valid for --platform freertos-x5h${NC}" 1>&2
-    exit 1
-  fi
-
-  if [ "${BUILD_PLATFORM}" = "zephyr-fvp" ]; then
-    case "${CONTROL_CMD_OUTPUT_MODE}" in
-      CAN_ONLY|DDS_AND_CAN)
-        if [ "${NETWORK_PROFILE}" != "tap" ] && [ "${BUILD_TEST_FLAG}" != "4" ]; then
-          echo -e "${RED}zephyr-fvp CAN output requires --network tap (native loopback is --can-output-test only)${NC}" 1>&2
-          exit 1
-        fi
-        ;;
-    esac
-  fi
-
-  if [ -n "${CONTROL_CMD_OUTPUT_MODE}" ]; then
-    case "${CONTROL_CMD_OUTPUT_MODE}" in
-      DDS_ONLY|CAN_ONLY|DDS_AND_CAN) ;;
-      *)
-        echo -e "${RED}Invalid control output mode: ${CONTROL_CMD_OUTPUT_MODE}${NC}" 1>&2
-        echo -e "${YELLOW}Valid modes: DDS_ONLY CAN_ONLY DDS_AND_CAN${NC}" 1>&2
-        exit 1
-        ;;
-    esac
-  fi
-
-  case "${BUILD_PLATFORM}" in
-    freertos-s32z2|freertos-x5h)
-      if [ "${BUILD_TEST_FLAG}" != "0" ]; then
-        echo -e "${RED}Test build options are not supported for --platform ${BUILD_PLATFORM}${NC}" 1>&2
-        exit 1
-      fi
-      ;;
-  esac
-}
-
-# Put the CycloneDDS host tools first on PATH and LD_LIBRARY_PATH. An unset
-# LD_LIBRARY_PATH must not leave a trailing ":": the dynamic loader reads an
-# empty component as the current working directory.
-function export_cyclonedds_host_env() {
-  export PATH="${CYCLONEDDS_HOST_PREFIX}"/bin:$PATH
-  if [ -n "${LD_LIBRARY_PATH:-}" ]; then
-    export LD_LIBRARY_PATH="${CYCLONEDDS_HOST_PREFIX}"/lib:"${LD_LIBRARY_PATH}"
-  else
-    export LD_LIBRARY_PATH="${CYCLONEDDS_HOST_PREFIX}"/lib
   fi
 }
 
@@ -340,301 +291,359 @@ function clean() {
   rm -rf "${ROOT_DIR}"/build "${ROOT_DIR}"/install
 }
 
-function build_cyclonedds_host() {
-  if [ -x "${CYCLONEDDS_HOST_PREFIX}/bin/idlc" ]; then
-    echo -e "${GREEN}CycloneDDS host tools already built at ${CYCLONEDDS_HOST_PREFIX}${NC}"
-    return
+function require_nros_checkout() {
+  if [ ! -d "${ROOT_DIR}"/modules/nros ]; then
+    echo -e "${RED}nano-ros checkout missing at modules/nros.${NC}" 1>&2
+    echo -e "${YELLOW}Run \`west update\` to fetch nano-ros from the manifest.${NC}" 1>&2
+    exit 1
   fi
-
-  echo -e "${GREEN}Building CycloneDDS host tools...${NC}"
-  cmake cyclonedds -B "${CYCLONEDDS_HOST_BUILD_DIR}" \
-    -DBUILD_IDLC=ON -DBUILD_SHARED_LIBS=ON \
-    -DCMAKE_INSTALL_PREFIX="${CYCLONEDDS_HOST_PREFIX}" \
-    -DCMAKE_BUILD_TYPE=Release \
-    -DENABLE_SECURITY=OFF -DENABLE_SSL=OFF -DENABLE_SHM=OFF \
-    -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF -DBUILD_DDSPERF=OFF
-  cmake --build "${CYCLONEDDS_HOST_BUILD_DIR}" --target install -j"$(nproc)"
 }
 
-function build_cyclonedds_target_posix() {
-  if [ -f "${CYCLONEDDS_TARGET_PREFIX}/lib/libddsc.a" ]; then
-    echo -e "${GREEN}CycloneDDS POSIX target library already built at ${CYCLONEDDS_TARGET_PREFIX}${NC}"
+# The nros CLI: the released one actuation_module/nros-toolchain.toml pins,
+# or (NROS_DEV_CLI=1) one built from modules/nros. See scripts/nros-cli.sh.
+# shellcheck source=scripts/nros-cli.sh
+. "${ROOT_DIR}/scripts/nros-cli.sh"
+
+# The message sources (AMENT_PREFIX_PATH): the caller's sourced ROS 2 and
+# Autoware environment, as for any ROS build (`. /opt/autoware/setup.bash` in
+# the devcontainer). nano-ros generates the bindings from it and names a
+# missing package itself.
+function require_ament_env() {
+  if [ -z "${AMENT_PREFIX_PATH:-}" ]; then
+    echo -e "${RED}AMENT_PREFIX_PATH is empty: source your ROS 2 Humble + Autoware setup.bash (devcontainer: . /opt/autoware/setup.bash).${NC}" 1>&2
+    exit 1
+  fi
+}
+
+# --run: start the model for an ALREADY-BUILT -d directory. Needs only the
+# build dir and ARMFVP_BIN_PATH, so it runs BEFORE anything that touches
+# cargo. It used to run after the CLI build, and that "~0.1 s no-op" waits
+# on the shared ~/.cargo package-cache lock whenever another session's build
+# or test holds it: a model launch that needs no compiler at all sat blocked
+# on one for as long as the other session kept it.
+function run_zephyr_model() {
+  if [ ! -f "${BUILD_DIR}/zephyr/zephyr.elf" ]; then
+    echo -e "${RED}--run: no ELF at ${BUILD_DIR}/zephyr/zephyr.elf — build first.${NC}" 1>&2
+    exit 1
+  fi
+  local ninja_file="${BUILD_DIR}/build.ninja"
+  if [ ! -f "${ninja_file}" ]; then
+    echo -e "${RED}--run: no build.ninja in ${BUILD_DIR}.${NC}" 1>&2
+    exit 1
+  fi
+  # The `run_armfvp` custom command, verbatim: `cd <dir> && <fvp> -C ... -a elf`.
+  # Ninja escapes `$` as `$$` and a literal space in a path as `$ `; undo both.
+  local run_cmd
+  run_cmd="$(awk '/Custom command for zephyr\/CMakeFiles\/run_armfvp/{f=1} f && /^  COMMAND = /{sub(/^  COMMAND = /,""); print; exit}' \
+             "${ninja_file}" | sed 's/\$\$/$/g; s/\$ / /g')"
+  if [ -z "${run_cmd}" ]; then
+    echo -e "${RED}--run: no run_armfvp command in ${ninja_file}.${NC}" 1>&2
+    echo -e "${YELLOW}The board's run target is what supplies the model command line.${NC}" 1>&2
+    exit 1
+  fi
+  # ARMFVP-NOTFOUND is what cmake records when no model was on PATH at
+  # CONFIGURE time. Substitute the one resolved now rather than failing with
+  # a shell "command not found", which says nothing about the cause.
+  if [ "${run_cmd#*ARMFVP-NOTFOUND}" != "${run_cmd}" ]; then
+    if [ -n "${ARMFVP_BIN_PATH:-}" ] && [ -x "${ARMFVP_BIN_PATH}/FVP_BaseR_AEMv8R" ]; then
+      run_cmd="${run_cmd//ARMFVP-NOTFOUND/${ARMFVP_BIN_PATH}/FVP_BaseR_AEMv8R}"
+    else
+      echo -e "${RED}--run: this build dir was configured with no FVP on PATH${NC}" 1>&2
+      echo -e "${YELLOW}(cmake recorded ARMFVP-NOTFOUND). Set ARMFVP_BIN_PATH, or rebuild"\
+" with the model installed.${NC}" 1>&2
+      exit 1
+    fi
+  fi
+  echo -e "${GREEN}Starting the model for ${BUILD_DIR}...${NC}"
+  # Subshell: the recorded command begins with a `cd`, and that must not
+  # follow us back into the rest of this script.
+  ( eval "${run_cmd}" )
+}
+
+# The Zephyr environment every Zephyr build gets: the host nros CLI (on
+# PATH, scripts/nros-cli.sh), the message prefixes and nano-ros's checkout.
+# Shared by the controller images and the test programs. The FVP model
+# parameters are not here: a controller image's come from its rows
+# (build_zephyr_controller), a test program's from build_zephyr_test.
+function zephyr_env() {
+  require_nros_checkout
+  nros_cli_select || exit 1
+  NROS_CLI_BIN="${NROS_CLI}"
+  if [ "${NROS_CLI_MODE}" = "release" ]; then
+    # The Zephyr module's Cyclone DDS is a checkout source in the release's
+    # tree, provisioned on first use (with --dev-cli it is modules/nros's
+    # submodule). Idempotent.
+    ( cd "${ROOT_DIR}/actuation_module" && "${NROS_CLI}" setup --source cyclonedds-src ) || exit 1
+  fi
+  # CMAKE_PREFIX_PATH stays cleared (host ROS cmake packages must not leak
+  # into the cross build); AMENT_PREFIX_PATH resolves the messages.
+  export CMAKE_PREFIX_PATH=""
+  require_ament_env
+  # The Zephyr module resolves the codegen tool, the SDK store and its own
+  # nano-ros through the CLI on PATH (nano-ros reads no NROS_REPO_DIR).
+}
+
+# The bringup image a controller build is: [image.<id>] in
+# actuation_module/src/controller_bringup/system.toml.
+function zephyr_image_id() {
+  if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
+    if [ "${TRACE_ENABLED}" = "1" ] || [ "${TRACE_STATS_ENABLED}" = "1" ]; then
+      echo -e "${RED}--trace / --trace-stats are FVP images only.${NC}" 1>&2
+      exit 1
+    fi
+    echo "s32z"
     return
   fi
+  local id="fvp"
+  if [ "${NETWORK_PROFILE}" = "tap" ]; then
+    id="${id}-tap"
+  fi
+  if [ "${TRACE_RING_ENABLED}" = "1" ]; then
+    id="${id}-trace-ring"
+  elif [ "${TRACE_ENABLED}" = "1" ]; then
+    id="${id}-trace"
+  elif [ "${TRACE_STATS_ENABLED}" = "1" ]; then
+    id="${id}-stats"
+  fi
+  echo "${id}"
+}
 
-  echo -e "${GREEN}Building CycloneDDS POSIX target library...${NC}"
-  cmake cyclonedds -B "${CYCLONEDDS_TARGET_BUILD_DIR}" \
-    -DBUILD_SHARED_LIBS=OFF -DENABLE_SECURITY=OFF \
-    -DENABLE_SSL=OFF -DENABLE_SHM=OFF -DENABLE_IPV6=OFF \
-    -DBUILD_IDLC=OFF -DBUILD_DDSPERF=OFF \
-    -DCMAKE_INSTALL_PREFIX="${CYCLONEDDS_TARGET_PREFIX}" \
-    -DCMAKE_BUILD_TYPE=Debug
-  cmake --build "${CYCLONEDDS_TARGET_BUILD_DIR}" --target install -j"$(nproc)"
+# The controller images: `nros build <image>` generates the west application
+# from the image row (board, domain, os_config fragments, sizing knobs) and
+# runs west on it, into the -d directory.
+function build_zephyr_controller() {
+  local image
+  image="$(zephyr_image_id)"
+  # The FVP model parameters are the image's: fvp-aemv8r-smp's
+  # [board.run.fvp] params (the SMSC 91C111 NIC, promiscuous), then the
+  # image's [image.<id>.run] nic (the tap images: tap0) and run.fvp params
+  # (the trace images: uart1 into trace.ctf). nros build hands them to
+  # armfvp.cmake at configure (nano-ros issue 2629), and `--run` replays the
+  # run target it writes. So the TAP name is the rows' too.
+  if [ "${NETWORK_PROFILE}" = "tap" ] && [ "${FVP_TAP_INTERFACE:-tap0}" != "tap0" ]; then
+    echo -e "${RED}FVP_TAP_INTERFACE=${FVP_TAP_INTERFACE}: a controller image names its TAP in${NC}" 1>&2
+    echo -e "${RED}controller_bringup/system.toml ([image.${image}] run.nic); change it there.${NC}" 1>&2
+    exit 1
+  fi
+  if [ "${TRACE_ENABLED}" = "1" ] && [ "${TRACE_RING_ENABLED}" != "1" ]; then
+    echo -e "${GREEN}Tracing enabled: CTF stream -> $(realpath -m "${BUILD_DIR}")/trace.ctf${NC}"
+  fi
+  echo -e "${GREEN}Building Zephyr controller image (nros build ${image})...${NC}"
+  local build_dir
+  build_dir="$(realpath -m "${BUILD_DIR}")"
+  # West's own options go before the CMake ones; nros build routes each.
+  local native=(-d "${build_dir}" -p auto
+    -DEXTRA_CFLAGS=-Wno-error -DEXTRA_CXXFLAGS=-Wno-error)
+  ( cd "${ROOT_DIR}/actuation_module" && \
+      "${NROS_CLI_BIN}" build "controller_bringup:${image}" -- "${native[@]}" )
+}
+
+# The Zephyr test programs (--unit-test, --dds-publisher, --dds-subscriber,
+# --can-output-test, --dds-loopback-test) are images of their own:
+# actuation_module/src/test_bringup/<program>_bringup launches the program,
+# a nano-ros component under src/asi_tests, and nano-ros generates the entry.
+# `nros build <program>_bringup:<image>` builds the image --network and
+# --trace-stats pick (<prefix>-fvp[-tap|-stats]; image ids are unique across
+# the workspace) into the -d directory. Its Kconfig is the controller images'
+# fragments, so a test runs on the configuration the controller ships with.
+function build_zephyr_test() {
+  local programs=("" unit_test dds_pub_test dds_sub_test can_output_test dds_loopback_test)
+  local prefixes=("" unit-test dds-pub dds-sub can-output dds-loopback)
+  local program="${programs[${BUILD_TEST_FLAG}]}"
+  local bringup_dir="${ROOT_DIR}/actuation_module/src/${program}_bringup"
+  if [ "${BUILD_PLATFORM}" = "zephyr-s32z" ]; then
+    echo -e "${RED}the Zephyr test programs are FVP images (${bringup_dir#"${ROOT_DIR}/"}/system.toml); the S32Z has none.${NC}" 1>&2
+    exit 1
+  fi
+  if [ "${TRACE_ENABLED}" = "1" ]; then
+    echo -e "${RED}--trace / --trace-ring are controller images; a test program takes --trace-stats where its bringup has a -stats image.${NC}" 1>&2
+    exit 1
+  fi
+  local image="${prefixes[${BUILD_TEST_FLAG}]}-fvp"
+  if [ "${NETWORK_PROFILE}" = "tap" ]; then
+    image="${image}-tap"
+  fi
+  if [ "${TRACE_STATS_ENABLED}" = "1" ]; then
+    image="${image}-stats"
+  fi
+  if ! grep -q "^\[image\.${image}\]" "${bringup_dir}/system.toml"; then
+    echo -e "${RED}${program}_bringup has no [image.${image}] (${bringup_dir#"${ROOT_DIR}/"}/system.toml).${NC}" 1>&2
+    exit 1
+  fi
+  echo -e "${GREEN}Building Zephyr test program ${program} (nros build ${program}_bringup:${image})...${NC}"
+  local build_dir
+  build_dir="$(realpath -m "${BUILD_DIR}")"
+  # West's own options go before the CMake ones; nros build routes each.
+  local native=(-d "${build_dir}" -p auto
+    -DEXTRA_CFLAGS=-Wno-error -DEXTRA_CXXFLAGS=-Wno-error)
+  ( cd "${ROOT_DIR}/actuation_module" && \
+      "${NROS_CLI_BIN}" build "${program}_bringup:${image}" -- "${native[@]}" )
 }
 
 function build_zephyr_actuation_module() {
-  echo -e "${GREEN}Building Zephyr Actuation Module...${NC}"
-  export_cyclonedds_host_env
-  export CMAKE_PREFIX_PATH=""
-  export AMENT_PREFIX_PATH=""
-  local target_base="${ZEPHYR_TARGET%%@*}"
-  local extra_conf_files=()
-
-  # Build command with common arguments
-  local build_args=(
-    -DZEPHYR_TARGET="${ZEPHYR_TARGET}"
-    -DCYCLONEDDS_SRC="${ROOT_DIR}"/cyclonedds
-    -DEXTRA_CFLAGS="-Wno-error"
-    -DEXTRA_CXXFLAGS="-Wno-error"
-    "-DBUILD_TEST=${BUILD_TEST_FLAG}"
-  )
-
-  local board_conf="${ROOT_DIR}/actuation_module/boards/${target_base}_actuation.conf"
-  if [ -f "${board_conf}" ]; then
-    extra_conf_files+=("${board_conf}")
+  if [ "${ZEPHYR_RUN_ONLY:-0}" = "1" ]; then
+    run_zephyr_model
+    return
   fi
-
-  local use_udp_tunnel=0
-  if [ "${NETWORK_PROFILE}" = "tap" ]; then
-    extra_conf_files+=("${ROOT_DIR}/actuation_module/boards/fvp_baser_aemv8r_smp_tap_network.conf")
-    local fvp_tap_interface="${FVP_TAP_INTERFACE:-tap0}"
-    export ARMFVP_EXTRA_FLAGS="${ARMFVP_EXTRA_FLAGS:-} -C bp.hostbridge.userNetworking=0 -C bp.hostbridge.interfaceName=${fvp_tap_interface}"
-    if [ "${BUILD_TEST_FLAG}" = "4" ] || [ "${CONTROL_CMD_OUTPUT_MODE}" = "CAN_ONLY" ] || [ "${CONTROL_CMD_OUTPUT_MODE}" = "DDS_AND_CAN" ]; then
-      use_udp_tunnel=1
-    fi
+  zephyr_env
+  if [ "${BUILD_TEST_FLAG}" = "0" ]; then
+    build_zephyr_controller
+  else
+    build_zephyr_test
   fi
-
-  # Add device tree overlay only for ARM board variant
-  if [ "${ZEPHYR_TARGET}" = "s32z270dc2_rtu0_r52@D" ]; then
-    build_args+=(-DEXTRA_DTC_OVERLAY_FILE="${ROOT_DIR}"/actuation_module/boards/s32z270dc2_rtu0_r52@D.overlay)
-  fi
-
-  local can_loopback_conf="${ROOT_DIR}/actuation_module/boards/${target_base}_can_loopback.conf"
-  local can_loopback_overlay="${ROOT_DIR}/actuation_module/boards/${target_base}_can_loopback.overlay"
-  if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${use_udp_tunnel}" != "1" ]; then
-    if [ -f "${can_loopback_conf}" ]; then
-      extra_conf_files+=("${can_loopback_conf}")
-    fi
-    if [ -f "${can_loopback_overlay}" ]; then
-      build_args+=(-DEXTRA_DTC_OVERLAY_FILE="${can_loopback_overlay}")
-    fi
-  fi
-
-  if [ "${use_udp_tunnel}" = "1" ]; then
-    if [ "${CONTROL_CMD_OUTPUT_MODE}" = "DDS_AND_CAN" ]; then
-      extra_conf_files+=("${ROOT_DIR}/actuation_module/boards/fvp_baser_aemv8r_smp_output_dds_and_can.conf")
-    else
-      extra_conf_files+=("${ROOT_DIR}/actuation_module/boards/fvp_baser_aemv8r_smp_output_can_only.conf")
-    fi
-    extra_conf_files+=("${ROOT_DIR}/actuation_module/boards/fvp_baser_aemv8r_smp_can_udp_tunnel.conf")
-  fi
-
-  if [ "${#extra_conf_files[@]}" -gt 0 ]; then
-    local extra_conf_file
-    extra_conf_file=$(IFS=';'; echo "${extra_conf_files[*]}")
-    build_args+=(-DEXTRA_CONF_FILE="${extra_conf_file}")
-  fi
-
-  west build -p auto -d "${BUILD_DIR}" -b "${ZEPHYR_TARGET}" actuation_module/ -- "${build_args[@]}"
 }
 
-function build_freertos_posix() {
-  echo -e "${GREEN}Building FreeRTOS POSIX runtime...${NC}"
-  if [ "${BUILD_TEST_FLAG}" = "5" ]; then
-    echo -e "${RED}--dds-loopback-test is not supported by the FreeRTOS POSIX CMake path${NC}" 1>&2
+
+# The FreeRTOS images -- the POSIX simulator, QEMU mps3-an536 and NXP
+# S32Z270 hardware -- are `[image.freertos-posix]`, `[image.an536]` and
+# `[image.s32z2]` in controller_bringup/system.toml, built by
+# `nros build <image>`: nano-ros generates the workspace root and the entry
+# from the image row (board, domain, sizing knobs), so this only provisions the
+# environment and forwards the facts a build machine supplies.
+#
+#   $1 image id          freertos-posix | an536 | s32z2
+#   $2 human label       e.g. "S32Z2"
+#   $3 artifact name     the link left at ${BUILD_DIR}/<name>
+function build_freertos_nros() {
+  local image="$1"
+  local label="$2"
+  local artifact_name="$3"
+  echo -e "${GREEN}Building FreeRTOS ${label} runtime (nros build ${image})...${NC}"
+  # The FreeRTOS test programs are images of their own (src/test_bringup),
+  # built and run by `nros run`, not by this script. One exception: on the
+  # POSIX simulator --can-output-test also builds can_vcan_sender, the host
+  # SocketCAN sender actuation_module/test/run-vcan-roundtrip.sh drives (beside
+  # the controller image, which it does not replace).
+  local vcan_sender=0
+  if [ "${BUILD_TEST_FLAG}" = "4" ] && [ "${image}" = "freertos-posix" ]; then
+    vcan_sender=1
+  elif [ "${BUILD_TEST_FLAG}" != "0" ]; then
+    echo -e "${RED}on FreeRTOS a test program is an image: nros run <program>_bringup:<board> --expect <line> (actuation_module/src/test_bringup). freertos-posix takes --can-output-test.${NC}" 1>&2
+    exit 1
+  fi
+  # The domain is the image's ([image.<id>] domain_id), rendered into the
+  # generated entry. The old override would now be silently ignored.
+  if [ -n "${NROS_DOMAIN_ID:-}" ]; then
+    echo -e "${RED}NROS_DOMAIN_ID is no longer read: the domain is [image.${image}] domain_id in actuation_module/src/controller_bringup/system.toml.${NC}" 1>&2
     exit 1
   fi
 
-  local app_build_dir
-  app_build_dir=$(realpath -m "${BUILD_DIR}")
-
-  build_cyclonedds_host
-  build_cyclonedds_target_posix
-
-  export_cyclonedds_host_env
-  local freertos_args=(
-    actuation_module/freertos
-    -B "${app_build_dir}"
-    -DCDDS_HOST_PREFIX="${CYCLONEDDS_HOST_PREFIX}"
-    -DCDDS_TARGET_PREFIX="${CYCLONEDDS_TARGET_PREFIX}"
-    "-DBUILD_TEST=${BUILD_TEST_FLAG}"
-  )
-
-  if [ -n "${DDS_NETWORK_INTERFACE}" ]; then
-    freertos_args+=(-DCONFIG_DDS_NETWORK_INTERFACE="${DDS_NETWORK_INTERFACE}")
+  require_nros_checkout
+  nros_cli_select || exit 1
+  local nros_cli_bin="${NROS_CLI}"
+  if [ "${NROS_CLI_MODE}" = "release" ] && [ "${image#freertos-posix}" = "${image}" ]; then
+    # On the release path a cross board's sources (FreeRTOS kernel, lwIP, the
+    # Cyclone DDS tree) come from the SDK store, not modules/nros's
+    # submodules: provision the image's board the way the nano-ros book does
+    # (`nros setup <board> --rmw cyclonedds`). Idempotent. The posix images
+    # build against the host's Cyclone DDS and need none of it.
+    local board
+    board="$(awk -v img="[image.${image}]" '
+      $0 == img { in_img = 1; next }
+      /^\[/ { in_img = 0 }
+      in_img && $1 == "board" { gsub(/"/, "", $3); print $3; exit }
+    ' "${ROOT_DIR}/actuation_module/src/controller_bringup/system.toml")"
+    if [ -z "${board}" ]; then
+      echo -e "${RED}[image.${image}] states no board in controller_bringup/system.toml.${NC}" 1>&2
+      exit 1
+    fi
+    ( cd "${ROOT_DIR}/actuation_module" && \
+        "${nros_cli_bin}" setup "${board}" --rmw cyclonedds ) || exit 1
   fi
-  if [ -n "${CONTROL_CMD_OUTPUT_MODE}" ]; then
-    freertos_args+=(-DCONFIG_CONTROL_CMD_OUTPUT_MODE="${CONTROL_CMD_OUTPUT_MODE}")
+  export CMAKE_PREFIX_PATH=""
+  require_ament_env
+
+  # The cross toolchain (the ARMv8-R boards) is the SDK store's pinned
+  # arm-none-eabi-gcc, which nano-ros's toolchain file resolves itself
+  # (nano-ros issue 1117); the configure prints which one it took. Provision
+  # with: (cd modules/nros && nros setup --tool arm-none-eabi-gcc)
+
+  # Native arguments to the CMake configure nros build drives. The build
+  # type is the image's `profile` (system.toml).
+  local native=()
+  # The kernel and its port are provisioning facts, passed on only when the
+  # machine states them: by default the board uses nano-ros's pinned kernel
+  # and the upstream GCC/ARM_CRx_No_GIC port (link-complete). NXP hardware
+  # (scripts/provision-nxp-freertos.sh) exports FREERTOS_DIR and
+  # FREERTOS_PORT=GCC/ARM_CR52_GIC.
+  if [ -n "${FREERTOS_DIR:-}" ]; then
+    native+=(-DFREERTOS_DIR="${FREERTOS_DIR}")
+  fi
+  if [ -n "${FREERTOS_PORT:-}" ]; then
+    native+=(-DFREERTOS_PORT="${FREERTOS_PORT}")
+  fi
+  # Stated either way: nros build reuses the image's CMake cache, where an
+  # earlier ON would otherwise stay. freertos-posix-carla shares that cache
+  # (same board and configuration hash), so it states the flag too.
+  if [ "${image}" = "freertos-posix" ] || [ "${image}" = "freertos-posix-carla" ]; then
+    if [ "${vcan_sender}" = "1" ]; then
+      native+=(-DASI_CAN_VCAN_SENDER=ON)
+    else
+      native+=(-DASI_CAN_VCAN_SENDER=OFF)
+    fi
   fi
 
-  cmake "${freertos_args[@]}"
-  cmake --build "${app_build_dir}" -j"$(nproc)"
+  # Qualified: the test programs' bringups (src/test_bringup) name images
+  # after their boards too, so a bare `freertos-posix` is ambiguous.
+  local log
+  log="$(mktemp)"
+  ( cd "${ROOT_DIR}/actuation_module" && \
+      "${nros_cli_bin}" build "controller_bringup:${image}" -- "${native[@]}" ) 2>&1 | tee "${log}"
+  local rc=${PIPESTATUS[0]}
+  if [ "${rc}" != "0" ]; then
+    rm -f "${log}"
+    exit "${rc}"
+  fi
+  # nros build names the artifact it produced; leave a stable link to it in
+  # the build directory the caller chose.
+  local artifact
+  artifact="$(sed -n 's/^  artifact: //p' "${log}" | tail -1)"
+  rm -f "${log}"
+  if [ -z "${artifact}" ] || [ ! -f "${artifact}" ]; then
+    echo -e "${RED}nros build ${image} reported no artifact.${NC}" 1>&2
+    exit 1
+  fi
+  mkdir -p "${BUILD_DIR}"
+  ln -sfn "${artifact}" "${BUILD_DIR}/${artifact_name}"
+  echo -e "${GREEN}${label} image: ${BUILD_DIR}/${artifact_name} -> ${artifact}${NC}"
+  if [ "${vcan_sender}" = "1" ]; then
+    local sender
+    sender="$(dirname "${artifact}")/can_vcan_sender"
+    if [ ! -x "${sender}" ]; then
+      echo -e "${RED}nros build ${image} built no can_vcan_sender (${sender}).${NC}" 1>&2
+      exit 1
+    fi
+    ln -sfn "${sender}" "${BUILD_DIR}/can_vcan_sender"
+    echo -e "${GREEN}vcan sender: ${BUILD_DIR}/can_vcan_sender -> ${sender}${NC}"
+  fi
 }
 
-function build_freertos_s32z2() {
-  echo -e "${GREEN}Building FreeRTOS S32Z2 target...${NC}"
-  echo -e "${YELLOW}This target requires NXP S32Z2 RTD, FreeRTOS, lwIP, and S32 Config Tools output.${NC}"
-
-  local app_build_dir
-  app_build_dir=$(realpath -m "${BUILD_DIR}")
-  local cdds_target_build_dir="${FREERTOS_S32Z2_CDDS_TARGET_BUILD_DIR:-${app_build_dir}/cdds_target}"
-  local cdds_target_prefix="${FREERTOS_S32Z2_CDDS_TARGET_PREFIX:-${app_build_dir}/cdds_target_out}"
-
-  build_cyclonedds_host
-
-  FREERTOS_S32Z2_BUILD_ROOT="${app_build_dir}" \
-  FREERTOS_S32Z2_CDDS_HOST_PREFIX="${CYCLONEDDS_HOST_PREFIX}" \
-  FREERTOS_S32Z2_CDDS_TARGET_BUILD_DIR="${cdds_target_build_dir}" \
-  FREERTOS_S32Z2_CDDS_TARGET_PREFIX="${cdds_target_prefix}" \
-    "${ROOT_DIR}/actuation_module/freertos_s32z2/scripts/build-cdds-target.sh"
-
-  local freertos_args=(
-    actuation_module/freertos_s32z2
-    -B "${app_build_dir}"
-    -DCMAKE_TOOLCHAIN_FILE="${ROOT_DIR}/actuation_module/freertos_s32z2/cmake/arm-cortex-r52.cmake"
-    -DCDDS_HOST_PREFIX="${CYCLONEDDS_HOST_PREFIX}"
-    -DCDDS_TARGET_PREFIX="${cdds_target_prefix}"
-  )
-
-  if [ -n "${DDS_NETWORK_INTERFACE}" ]; then
-    freertos_args+=(-DCONFIG_DDS_NETWORK_INTERFACE="${DDS_NETWORK_INTERFACE}")
-  fi
-  if [ -n "${CONTROL_CMD_OUTPUT_MODE}" ]; then
-    freertos_args+=(-DCONFIG_CONTROL_CMD_OUTPUT_MODE="${CONTROL_CMD_OUTPUT_MODE}")
-  fi
-
-  cmake "${freertos_args[@]}"
-  cmake --build "${app_build_dir}" -j"$(nproc)"
+# The FreeRTOS POSIX simulator: a host process, board-owned main() and
+# scheduler, the node as a FreeRTOS task over host CycloneDDS.
+function build_freertos_posix() {
+  build_freertos_nros freertos-posix "POSIX" actuation_posix_entry
 }
 
-function build_freertos_x5h() {
-  echo -e "${GREEN}Building FreeRTOS X5H target...${NC}"
-  echo -e "${YELLOW}Full-linked actuation module + CycloneDDS + lwIP-over-RPMsg. Network bring-up (RPMsg netif) is live, not stubbed.${NC}"
+# The same simulator bound to the CARLA ego (system.toml [image.freertos-posix-carla]).
+function build_freertos_posix_carla() {
+  build_freertos_nros freertos-posix-carla "POSIX (CARLA)" actuation_posix_entry
+}
 
-  # Task 8's frozen wire constants (CR52 172.16.52.2, Linux 172.16.52.1, DDS
-  # domain 2, multicast disabled both sides) are asserted here, before any
-  # compiling starts, precisely because this checker needs no build
-  # artifacts at all -- it only greps/xpaths source files
-  # (CMakeLists.txt, scripts/build-edge-ecu-peer-arm64.sh,
-  # edge_ecu_peer/cyclonedds-x5h.xml). Run unconditionally rather than
-  # gating it on the ELF the way check-elf-contract.sh/check-image-budget.sh
-  # are gated below: a wire-constant regression is worth catching before
-  # spending build time, not after.
-  "${ROOT_DIR}/actuation_module/freertos_x5h/scripts/check-dds-config.sh"
+# The NXP S32Z270 image. Without the NXP SDK it LINK-COMPLETES against the
+# board bundle's in-tree GCC/ARM_CRx_No_GIC port and weak netif stubs;
+# hardware provisioning (scripts/provision-nxp-freertos.sh) points
+# FREERTOS_DIR/FREERTOS_PORT at the patched NXP GCC/ARM_CR52_GIC port and
+# enables src/s32z2_board_glue via S32_RTD_PATH.
+function build_freertos_s32z2_nros() {
+  build_freertos_nros s32z2 "S32Z2" actuation_s32z2_entry
+}
 
-  local app_build_dir
-  app_build_dir=$(realpath -m "${BUILD_DIR}")
-
-  local toolchain_bin
-  toolchain_bin=$("${ROOT_DIR}/actuation_module/freertos_x5h/scripts/fetch-toolchain.sh")
-  export PATH="${toolchain_bin}:${PATH}"
-
-  local x5h_dir="${ROOT_DIR}/actuation_module/freertos_x5h"
-  local rcar_bsp_dir="${x5h_dir}/rcar_bsp/FreeRTOS/Demo/R-Car_Gen5_CR52"
-  local cdds_target_build_dir="${FREERTOS_X5H_CDDS_TARGET_BUILD_DIR:-${app_build_dir}/cdds_target}"
-  local cdds_target_prefix="${FREERTOS_X5H_CDDS_TARGET_PREFIX:-${app_build_dir}/cdds_target_out}"
-
-  # autoware_msgs's IDL -> C generation (pulled in transitively via
-  # actuation_x5h's CMakeLists.txt) runs the host idlc, and CycloneDDS's own
-  # target build runs it too (on its own internal .idl files) -- both need
-  # the host tools built first. PATH/LD_LIBRARY_PATH are exported at the
-  # shell level (not just via CMake's ENV{PATH}, which only reaches the
-  # configure-time process) so the generated Makefiles' add_custom_command
-  # invocations of idlc -- run later by `cmake --build`, in a separate
-  # process tree -- can find it too. Mirrors build_freertos_s32z2()'s
-  # identical export pair.
-  build_cyclonedds_host
-  export_cyclonedds_host_env
-
-  FREERTOS_X5H_BUILD_ROOT="${app_build_dir}" \
-  FREERTOS_X5H_CDDS_HOST_PREFIX="${CYCLONEDDS_HOST_PREFIX}" \
-  FREERTOS_X5H_CDDS_TARGET_BUILD_DIR="${cdds_target_build_dir}" \
-  FREERTOS_X5H_CDDS_TARGET_PREFIX="${cdds_target_prefix}" \
-    "${x5h_dir}/scripts/build-cdds-target.sh"
-
-  # -S points at the vendor's own BSP directory, not
-  # actuation_module/freertos_x5h: the vendor's CMakeLists.txt derives its
-  # BSP_DIR/FREERTOS_DIR from CMAKE_SOURCE_DIR, which is fixed to whatever
-  # -S names for the whole invocation and cannot be overridden from a child
-  # add_subdirectory() scope. -DCMAKE_PROJECT_INCLUDE pulls
-  # actuation_x5h back in via a deferred include() -- see
-  # actuation_module/freertos_x5h/cmake/inject_actuation_x5h.cmake for the
-  # full rationale. BOARD/RAM_REGION/MFIS_CHAN/UART_ID/CACHE/ENABLE_OPENAMP
-  # match Task 2's scripts/build-bsp-rpmsg-sample.sh (see AUDIT.md Section 6).
-  local x5h_args=(
-    -S "${rcar_bsp_dir}"
-    -B "${app_build_dir}"
-    -DCMAKE_TOOLCHAIN_FILE="${rcar_bsp_dir}/toolchain_arm_none_eabi.cmake"
-    -DCMAKE_PROJECT_INCLUDE="${x5h_dir}/cmake/inject_actuation_x5h.cmake"
-    -DBOARD=x5h_ironhide
-    -DENABLE_OPENAMP=1
-    -DRAM_REGION=2
-    -DMFIS_CHAN=1
-    -DUART_ID=1
-    -DCACHE=1
-    -DCDDS_HOST_PREFIX="${CYCLONEDDS_HOST_PREFIX}"
-    -DCDDS_TARGET_PREFIX="${cdds_target_prefix}"
-  )
-
-  if [ -n "${DDS_NETWORK_INTERFACE}" ]; then
-    x5h_args+=(-DCONFIG_DDS_NETWORK_INTERFACE="${DDS_NETWORK_INTERFACE}")
-  fi
-  if [ -n "${CONTROL_CMD_OUTPUT_MODE}" ]; then
-    x5h_args+=(-DCONFIG_CONTROL_CMD_OUTPUT_MODE="${CONTROL_CMD_OUTPUT_MODE}")
-  fi
-  x5h_args+=(-DACTUATION_PARAM_PROFILE="${PARAM_PROFILE}")
-  # e.g. --cmake-define X5H_DIAG_TASK_TABLE=ON --cmake-define
-  # CONFIG_DDS_LOG_LEVEL=3 for an instrumented build into its own -d
-  # directory; empty by default, so the default configuration's argv (and
-  # therefore its byte-identical output) is unchanged when this is absent.
-  if [ "${#EXTRA_CMAKE_ARGS[@]}" -gt 0 ]; then
-    x5h_args+=("${EXTRA_CMAKE_ARGS[@]}")
-  fi
-
-  cmake "${x5h_args[@]}"
-  # --target actuation_x5h, not a bare `cmake --build`: the vendor -S
-  # directory also defines its own hello_world/rpmsg_sample/etc. targets,
-  # and a bare build would compile all of them too.
-  cmake --build "${app_build_dir}" --target actuation_x5h -j"$(nproc)"
-
-  # Review finding (Minor #1): netif_only_x5h is EXCLUDE_FROM_ALL (see its
-  # CMakeLists.txt block) precisely so a bare `cmake --build` of this same
-  # configure does not compile it as a side effect of building
-  # actuation_x5h -- but that also meant nothing ever built or contract/
-  # budget-checked it automatically; it silently bit-rotted between manual
-  # `--target netif_only_x5h` invocations. Build it explicitly here, in the
-  # same configure (per the controller's ruling that this must be a second
-  # target, not a second configure), so every build.sh run proves both
-  # artifacts still build and pass both gates.
-  cmake --build "${app_build_dir}" --target netif_only_x5h -j"$(nproc)"
-
-  # A future rcar_bsp submodule bump is loud in most ways a layout change
-  # could break this target (renamed sources fail to configure, a second
-  # -T fails to link, a new vendor project() call duplicates a target) --
-  # but a bump that silently shifts .text or .resource_table to a different
-  # address is not loud at all unless something checks for it. Run the
-  # frozen-layout contract here so that check happens on every build, not
-  # only when someone remembers to run it by hand. Pass RPMSG_ETH_SERVICE's
-  # literal ("rpmsg-eth", rpmsg_netif_core.h) so the contract also confirms
-  # the service-name string made it into .rodata on both ELFs -- safe to
-  # rely on now that check-elf-contract.sh's SVC check no longer has the
-  # SIGPIPE-under-pipefail false-failure bug (see that script's own
-  # top-of-file comment).
-  "${x5h_dir}/scripts/check-elf-contract.sh" "${app_build_dir}/actuation_x5h.elf" rpmsg-eth "${PARAM_PROFILE}"
-  "${x5h_dir}/scripts/check-elf-contract.sh" "${app_build_dir}/netif_only_x5h.elf" rpmsg-eth "${PARAM_PROFILE}"
-
-  # Task 6: the checker's optional service-name argument takes exactly one
-  # name, so the second endpoint's string ("rpmsg-si") needs its own
-  # invocation rather than a second argument to the calls above.
-  "${x5h_dir}/scripts/check-elf-contract.sh" "${app_build_dir}/actuation_x5h.elf" rpmsg-si
-  "${x5h_dir}/scripts/check-elf-contract.sh" "${app_build_dir}/netif_only_x5h.elf" rpmsg-si
-
-  # Task 4's memory-risk gate: the full lwIP + CycloneDDS + actuation module
-  # link must fit the frozen 10 MiB Core1 boot-slot window. Checked on both
-  # ELFs for the same reason as above: netif_only_x5h must not silently grow
-  # past budget just because nothing was watching it.
-  "${x5h_dir}/scripts/check-image-budget.sh" "${app_build_dir}/actuation_x5h.elf"
-  "${x5h_dir}/scripts/check-image-budget.sh" "${app_build_dir}/netif_only_x5h.elf"
+# The EMULATED Cortex-R52 image (QEMU mps3-an536). Same CPU and kernel port as
+# the S32Z2 image, but nothing is licensed or hardware-gated: the board bundle
+# carries startup, GICv3, tick and the LAN9118 netif, so this image BOOTS
+# (QEMU from the SDK store): `nros run controller_bringup:an536`.
+function build_freertos_an536_nros() {
+  build_freertos_nros an536 "AN536 (emulated R52)" actuation_an536_entry
 }
 
 ## MAIN ##
@@ -645,23 +654,20 @@ normalize_platform
 cd "${ROOT_DIR}"
 mkdir -p build
 
-if [ "${PARAM_PROFILE}" != "after" ] && [ "${BUILD_PLATFORM}" != "freertos-x5h" ]; then
-  echo -e "${RED}--param-profile is only supported for --platform freertos-x5h${NC}" 1>&2
-  exit 1
-fi
-
 case "${BUILD_PLATFORM}" in
   zephyr-fvp|zephyr-s32z)
-    build_cyclonedds_host
     build_zephyr_actuation_module
     ;;
   freertos-posix)
     build_freertos_posix
     ;;
-  freertos-s32z2)
-    build_freertos_s32z2
+  freertos-posix-carla)
+    build_freertos_posix_carla
     ;;
-  freertos-x5h)
-    build_freertos_x5h
+  freertos-s32z2)
+    build_freertos_s32z2_nros
+    ;;
+  freertos-an536)
+    build_freertos_an536_nros
     ;;
 esac
