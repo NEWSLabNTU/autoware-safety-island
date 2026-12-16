@@ -52,7 +52,7 @@ if [ ! -e /dev/net/tun ]; then
 fi
 
 if ! command -v "${NROS_CLI}" >/dev/null 2>&1; then
-  echo "No nano-ros CLI: NROS_CLI=${NROS_CLI} is not executable (just setup-cli in modules/nros)" >&2
+  echo "No nano-ros CLI: NROS_CLI=${NROS_CLI} is not executable (source scripts/nros-cli.sh && nros_cli_select installs the pinned one)" >&2
   exit 1
 fi
 
