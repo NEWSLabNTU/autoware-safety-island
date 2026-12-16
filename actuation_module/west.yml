@@ -29,7 +29,12 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-15: f432ad83ad, the dated nightly nros-nightly-2026-12-15
+    # ON main, 2026-12-16: b06fe9a996, the dated nightly nros-nightly-2026-12-16
+    # (106 commits past f432ad83ad). Brings the FreeRTOS newlib malloc lock
+    # (#6730, a7ea987496), whose absence stopped the AN536 lane at random, and
+    # the Rust level's measured runner frame on every port (#6753).
+    #
+    # Before that, ON main, 2026-12-15: f432ad83ad, the dated nightly nros-nightly-2026-12-15
     # (164 commits past b4d6b0d14a). Brings the RAM trace ring and the
     # thread-stats report as image knobs (#6199, 652c22c3bc), so the island's
     # own diag copies are gone, and the CAN frame driver's udp backend (#6198,
@@ -420,7 +425,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: f432ad83ad1bdce5436e19c23464576759dc6d41
+      revision: b06fe9a996733acbb9947b6cbf4af4c27add45dd
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
