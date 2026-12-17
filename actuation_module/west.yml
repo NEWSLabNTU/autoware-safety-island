@@ -29,7 +29,13 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-16: b06fe9a996, the dated nightly nros-nightly-2026-12-16
+    # ON main, 2026-12-17: 500f46a734, the dated nightly nros-nightly-2026-12-17
+    # (169 commits past b06fe9a996). Brings newlib linked after the FreeRTOS
+    # platform archive (#6926, 8e59b88509), so a debug image no longer defines
+    # __malloc_lock twice, and zenoh tx batching off by default on Zephyr
+    # (#6760, c154a4b85f).
+    #
+    # Before that, ON main, 2026-12-16: b06fe9a996, the dated nightly nros-nightly-2026-12-16
     # (106 commits past f432ad83ad). Brings the FreeRTOS newlib malloc lock
     # (#6730, a7ea987496), whose absence stopped the AN536 lane at random, and
     # the Rust level's measured runner frame on every port (#6753).
@@ -425,7 +431,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: b06fe9a996733acbb9947b6cbf4af4c27add45dd
+      revision: 500f46a7340404b447c0395b9253e5c55aee7a30
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
