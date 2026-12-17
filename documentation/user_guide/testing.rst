@@ -184,6 +184,24 @@ is not a test and still wants a host ``tap0`` (``sudo
 scripts/setup-tap.sh``): its compose stack reaches the island over that host
 interface.
 
+The AN536 closed loop needs neither a host tap nor the compose stack:
+
+.. code-block:: console
+
+  $ (cd actuation_module && nros build controller_bringup:an536)
+  $ scripts/run-an536-netns-demo.sh
+
+It starts one throwaway container (``docker run --rm --cap-add NET_ADMIN
+--device /dev/net/tun --network none``, the demo's bridge image) and, in its
+own network namespace, brings up ``tap1`` (``10.0.2.2/24``, the AN536
+image's gateway), the SNTP responder, the island on QEMU ``mps3-an536``,
+``domain_bridge`` and Autoware's planning simulator
+(``scripts/netns/an536-closed-loop.sh``). Domain 1 stays on ``lo``, so only
+the bridged topics reach the emulated NIC. It seeds the ego pose and a goal
+and passes when the island's ``control_cmd`` reaches domain 1. Logs go to
+``log/an536-netns/``; the island's ``nros: heap peak`` line there is the heap
+a live Autoware graph costs on the R52.
+
 Native FVP ``--can-output-test`` without ``--network tap`` stays on
 ``zephyr,can-loopback``, as the image does.
 
