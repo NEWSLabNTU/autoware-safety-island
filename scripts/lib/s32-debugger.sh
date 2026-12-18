@@ -15,6 +15,13 @@
 
 s32_die() { echo "$(basename "$0"): $*" >&2; exit 1; }
 
+# s32_port_listening <port>: true when something listens on TCP <port>. Not
+# `ss | grep -q`: under `set -o pipefail` grep's early exit SIGPIPEs ss and the
+# pipeline reads as failed even when the port is there.
+s32_port_listening() {
+    [ -n "$(ss -Hltn "sport = :$1" 2>/dev/null)" ]
+}
+
 # s32_debugger_check: validate the environment; sets S32_CCS_BIN, S32_GTA_BIN,
 # S32_SCRIPTS and the defaults.
 s32_debugger_check() {
@@ -34,7 +41,7 @@ s32_debugger_check() {
         || s32_die "$GDB has no Python; use the -py gdb"
     local p
     for p in "$S32_CCS_PORT" "$GTA_PORT"; do
-        if ss -ltn | grep -q ":$p "; then s32_die "port $p already in use (another debug session?)"; fi
+        if s32_port_listening "$p"; then s32_die "port $p already in use (another debug session?)"; fi
     done
 }
 
@@ -50,11 +57,13 @@ s32_debugger_start() {
     (cd "$S32_GTA_BIN" && exec ./gta -p "$GTA_PORT") >"$S32_WORK/gta.log" 2>&1 &
     S32_GTA_PID=$!
     local _
-    for _ in $(seq 50); do
-        ss -ltn | grep -q ":$S32_CCS_PORT " && ss -ltn | grep -q ":$GTA_PORT " && return 0
+    for _ in $(seq 150); do
+        s32_port_listening "$S32_CCS_PORT" && s32_port_listening "$GTA_PORT" && return 0
         sleep 0.2
     done
-    s32_die "the CCS or gta server did not start (logs in $S32_WORK)"
+    echo "$(basename "$0"): the CCS or gta server did not start in 30 s:" >&2
+    tail -n 5 "$S32_WORK/ccs.log" "$S32_WORK/gta.log" >&2 || true
+    exit 1
 }
 
 s32_debugger_stop() {

@@ -56,6 +56,13 @@
 
 /* ---- The values NXP's port needs, replacing the family's ---- */
 
+/* Two thread-local storage slots: NXP's port owns slot 0 (each task's FPU
+ * context, set by xTaskCreateFpu), so lwIP's per-thread netconn semaphore
+ * moves to slot 1 (c/lwip_netconn_sem_tls.c). With one slot shared, the FPU
+ * switch overwrote lwIP's semaphores (first boot on the S32Z280-400EVB). */
+#undef configNUM_THREAD_LOCAL_STORAGE_POINTERS
+#define configNUM_THREAD_LOCAL_STORAGE_POINTERS 2
+
 /* Interrupt priorities, as NXP's configuration for this port states them. The
  * port masks with configMAX_SYSCALL_INTERRUPT_PRIORITY and routes an IRQ
  * through its OS path when its priority is at or below it; generic_timer.c

@@ -313,8 +313,24 @@ flash until E6, which needs the user's go-ahead.
   Backtrace (attach without reset): `tcpip_thread` -> `tcpip_thread_handle_msg`
   -> `pbuf_free_int` -> `pbuf_free`: a TX pbuf released by
   `Tcpip_TxConfirmation` (`pbuf_free_callback`, the poll-mode in-flight queue)
-  after its count had already reached 0, despite patches #5 and #8. Open:
-  instrument the in-flight queue (address and count on enqueue and on
-  confirmation), then network to the host, DDS with Autoware on domain 2.
+  after its count had already reached 0, despite patches #5 and #8.
+  Root cause, found with an opt-in trace (`ASI_S32Z2_PBUF_TRACE`,
+  `c/pbuf_trace.c`): not the pbuf path. Every caller freed once; the in-flight
+  pbuf's header was overwritten. NXP's ARM_CR52_GIC port keeps each task's FPU
+  context pointer in FreeRTOS TLS slot 0, and lwIP's FreeRTOS `sys_arch.c`
+  keeps the per-thread netconn semaphore (`LWIP_NETCONN_SEM_PER_THREAD`, on in
+  nano-ros's FreeRTOS family) in slot 0 too, with one slot configured. The
+  lazy FPU switch saved VFP/NEON registers into lwIP's semaphore memory, and
+  tasks without an FPU context used lwIP's semaphore as their save area. Fix
+  (board side): two TLS slots, lwIP's netconn semaphore in slot 1
+  (`c/lwip_netconn_sem_tls.c`, linker-wrapped, allocated from the FreeRTOS
+  heap because nano-ros calls `lwip_socket_thread_init()` before
+  `tcpip_init()`), and every `xTaskCreate` routed through `xTaskCreateFpu`
+  (`c/fpu_tasks.c`, `ASI_S32Z2_ALL_TASKS_FPU`, on by default: without it the
+  port's FPU trap aborts on a task with no context). Result, 2026-12-18: the
+  controller runs past 65 s, cycling "Control is skipped since input data is
+  not ready" (no Autoware attached), no assert. Open: network to the host
+  (ping 192.168.0.105), DDS with Autoware on domain 2, the start-up timer
+  overrun and spin jitter (69 ms against 30 ms declared, first spin only).
 - E6. Boot from flash (QSPI) with S32 Flash Tool or the debugger's flash
   programmer. Changes the board's persistent state: ask first.

@@ -56,6 +56,15 @@ set(_asi_config "${_asi_pkg}/config")
 
 set(ASI_S32Z2_C_OPT "-O0" CACHE STRING
     "C optimisation of the S32Z2 kernel, lwIP and BSP (asi-s32z270-rtd)")
+# Bring-up aid: trace the poll-mode TX pbuf path (c/pbuf_trace.c) to the
+# console. Off by default; one line per sent frame and per TX confirmation.
+# Every dynamically created task gets an FPU context (c/fpu_tasks.c). NXP's
+# port aborts in its lazy-FPU trap when a task without one touches VFP/NEON,
+# which lwIP's and FreeRTOS's own tasks do (measured on the S32Z280-400EVB).
+option(ASI_S32Z2_ALL_TASKS_FPU
+    "asi-s32z270-rtd: route xTaskCreate through the port's xTaskCreateFpu" ON)
+option(ASI_S32Z2_PBUF_TRACE
+    "asi-s32z270-rtd: trace pbuf_coalesce / pbuf_free_callback in eth_port.c" OFF)
 
 # ---- The NXP software -------------------------------------------------------
 set(_asi_nxp_doc "documentation/roadmap/phase-16-s32z2-board-package.md, \"Getting the NXP software\"")
@@ -275,7 +284,14 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/board_s32z2.c"
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
+    "${_asi_pkg}/c/lwip_netconn_sem_tls.c"
     "${_asi_pkg}/c/operator_new.cpp")
+if(ASI_S32Z2_PBUF_TRACE)
+    target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/pbuf_trace.c")
+endif()
+if(ASI_S32Z2_ALL_TASKS_FPU)
+    target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/fpu_tasks.c")
+endif()
 target_include_directories(asi_s32z2_bsp PRIVATE
     ${NROS_FREERTOS_INCLUDES}
     ${NROS_FREERTOS_LWIP_INCLUDES}
@@ -353,7 +369,19 @@ set(_asi_link_options
     "-Wl,--wrap=write_ICC_IGRPEN0" "-Wl,--wrap=write_ICC_IGRPEN1"
     "-Wl,--wrap=read_ICC_CTLR" "-Wl,--wrap=write_ICC_CTLR"
     "-Wl,--wrap=write_IMP_CSCTLR" "-Wl,--wrap=write_CSSELR" "-Wl,--wrap=read_CCSIDR"
-    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU")
+    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU"
+    # lwIP's per-thread netconn semaphore in TLS slot 1, clear of the port's
+    # FPU-context slot 0 (c/lwip_netconn_sem_tls.c).
+    "-Wl,--wrap=sys_arch_netconn_sem_get" "-Wl,--wrap=sys_arch_netconn_sem_alloc"
+    "-Wl,--wrap=sys_arch_netconn_sem_free")
+if(ASI_S32Z2_ALL_TASKS_FPU)
+    list(APPEND _asi_link_options "-Wl,--wrap=xTaskCreate")
+endif()
+if(ASI_S32Z2_PBUF_TRACE)
+    list(APPEND _asi_link_options
+        "-Wl,--wrap=pbuf_coalesce" "-Wl,--wrap=pbuf_free_callback"
+        "-Wl,--wrap=pbuf_free")
+endif()
 if(NOT TARGET freertos_platform)
     nros_freertos_integrate(NETSTACK lwip LINK_OPTIONS ${_asi_link_options})
 endif()
