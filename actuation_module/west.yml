@@ -29,7 +29,14 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-17: 500f46a734, the dated nightly nros-nightly-2026-12-17
+    # ON main, 2026-12-18: 9f7dfa6885, the dated nightly nros-nightly-2026-12-18
+    # (58 commits past 500f46a734). Brings the CMake road reading an image's
+    # memory.heap_bytes into the FreeRTOS heap (#7028, d24cb06335), the
+    # s32z270-freertos heap and lwIP sizing for a live ROS 2 graph (#7029,
+    # 4db78bfe23), and the first spin honouring a census waiver (#6797,
+    # f8f886ca3c).
+    #
+    # Before that, ON main, 2026-12-17: 500f46a734, the dated nightly nros-nightly-2026-12-17
     # (169 commits past b06fe9a996). Brings newlib linked after the FreeRTOS
     # platform archive (#6926, 8e59b88509), so a debug image no longer defines
     # __malloc_lock twice, and zenoh tx batching off by default on Zephyr
@@ -431,7 +438,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 500f46a7340404b447c0395b9253e5c55aee7a30
+      revision: 9f7dfa6885a360f4a039fdb15224da18e5651abe
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
