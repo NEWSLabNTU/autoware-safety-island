@@ -524,3 +524,21 @@ knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
 knobs.clock.board_resync_interval_ms = 2000
+
+# The S32Z2 image's sizing on the emulated R52 (no emulator models the
+# S32Z270 RTU, so this is the nearest runtime check before a board). The
+# board and CPU are [image.an536]'s; the FreeRTOS heap is [image.s32z2]'s:
+# 1 MiB, the default the s32z270-freertos board takes for a DDS image
+# (nano-ros #7029), against an536's 32 MiB. What it does NOT carry: lwIP
+# sizing is a board setting an image cannot state, and mps3-an536-freertos
+# sizes lwIP its own way. So it checks the heap, not the network budget.
+[image.an536-s32z2]
+board     = "mps3-an536-freertos"
+domain_id = 2
+profile   = "RelWithDebInfo"
+knobs.memory.heap_bytes = 1048576
+knobs.executor.subscription_buffer_bytes = 65536
+knobs.clock.source = "board"
+knobs.clock.fallback_settle_ms = 6000
+knobs.clock.epoch_failure = "unstamped"
+knobs.clock.board_resync_interval_ms = 2000
