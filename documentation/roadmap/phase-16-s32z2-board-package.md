@@ -5,10 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # Phase 16 - the island's own S32Z2 FreeRTOS board package
 
-Status: branch `asi-s32z2-board` (off `nano-ros-next` 3202e85, pin
-cffca7e61a). B0-B5 done 2026-12-10: `[image.s32z2]` builds and links on the
-island's board against the NXP software. B6, the first boot, needs a kit on
-the bench.
+Status: branch `asi-s32z2-evb`, `asi-s32z2-board` rebased onto `nano-ros`
+(pin nightly-2026-12-18, 9f7dfa6885) on 2026-12-18. B0-B5 done 2026-12-10:
+`[image.s32z2]` builds and links on the island's board against the NXP
+software. B6, the first boot, is under way on an S32Z280-400EVB (campaign
+below).
 
 ## Decision
 
@@ -166,8 +167,9 @@ the same controller on nano-ros's `s32z270-freertos`, which CI builds
 - B5. CI keeps linking the S32Z2 controller without NXP software
   (`[image.s32z2-linkonly]`, built in the AN536 job), and the docs point at
   this phase. Done 2026-12-10.
-- B6. Hardware: load and boot on the X-S32Z27X-DC kit. Needs a kit on the
-  bench and a debug probe; see "First boot" below.
+- B6. Hardware: load and boot on a kit. Planned on the X-S32Z27X-DC kit;
+  the lab's board is an S32Z280-400EVB. See "First boot" and "Campaign:
+  S32Z280-400EVB" below.
 
 ## What B2-B4 found
 
@@ -254,3 +256,39 @@ task (board_wall_clock.cpp) run with no FPU context. If either uses VFP/NEON,
 including compiler-emitted code, expect an undefined-instruction fault or FP
 state corrupted across switches once SNTP or the RX path runs. If that
 happens, map lwIP's task creation to `xTaskCreateFpu` in the board.
+
+## Campaign: S32Z280-400EVB (B6)
+
+The lab has an S32Z280-400EVB (plus an S32K389EVB-Q437 and an S32 Debug
+Probe), not the X-S32Z27X-DC kit this phase planned on. The first boot loads
+the image into RAM over JTAG and runs it: nothing is written to the board's
+flash until E6, which needs the user's go-ahead.
+
+- E0. Probe and JTAG. Done 2026-12-18. The probe's USB network link is up
+  (`scripts/s32-debug-probe-usb-net.sh`; probe 169.254.156.94). The S32
+  Debugger's gta and CCS servers come from the S32 Design Studio 3.6.0
+  S32Z/E development package (S32DS 3.6.10 lacks them); gdb is S32DS 3.6.10's
+  `arm-none-eabi-gdb-py`. `scripts/s32-jtag-read-id.sh` attaches to the SoC
+  context and reads SIUL2 MIDR1 `0x4D0E0010` (part number field 270, major 1,
+  minor 0), MIDR2 `0x50EA0000`.
+- E1. Board facts. Open: from the 400EVB user guide and schematic (NXP site,
+  sign-in): the console UART (which LINFLEXD, its pads, and the USB-serial
+  bridge or header it reaches; nothing but the probe enumerates on the host
+  today), the Ethernet port and PHY wired to NETC, the boot-mode switches,
+  and the power input. Also: does the S32 Debug Probe carry the target UART
+  (its console has a `tgtty` setting, 9600 8N1 now)?
+- E2. Silicon revision. Open: map MIDR1 major 1 / minor 0 to the silicon
+  revision with the S32Z2 reference manual, and decide the RTD processor
+  (`S32Z270` as NXP's lwIP example states, or `S32Z280`; RTD 2.0.1 has both,
+  each with the `S32Z2XX_400BGA` package the example already uses).
+- E3. The rebased branch builds `[image.s32z2]` against the NXP trees at
+  the current pin.
+- E4. A RAM-load smoke test before the controller: halt RTU0 R52 core 0
+  through gdb + gta, load a minimal image (UART hello and a 1 s tick), set
+  the PC to `Reset_Handler`, run. Proves the load path, the console and the
+  tick (`configCPU_CLOCK_HZ` 40 MHz) on their own.
+- E5. The controller image in RAM, through the "First boot" console
+  checklist above, then the network: ping, DDS with Autoware on domain 2,
+  the SNTP verdict.
+- E6. Boot from flash (QSPI) with S32 Flash Tool or the debugger's flash
+  programmer. Changes the board's persistent state: ask first.
