@@ -293,13 +293,28 @@ flash until E6, which needs the user's go-ahead.
   (`S32Z270` as NXP's lwIP example states, or `S32Z280`; RTD 2.0.1 has both,
   each with the `S32Z2XX_400BGA` package the example already uses).
 - E3. The rebased branch builds `[image.s32z2]` against the NXP trees at
-  the current pin.
-- E4. A RAM-load smoke test before the controller: halt RTU0 R52 core 0
-  through gdb + gta, load a minimal image (UART hello and a 1 s tick), set
-  the PC to `Reset_Handler`, run. Proves the load path, the console and the
-  tick (`configCPU_CLOCK_HZ` 40 MHz) on their own.
-- E5. The controller image in RAM, through the "First boot" console
-  checklist above, then the network: ping, DDS with Autoware on domain 2,
-  the SNTP verdict.
+  the current pin. Done 2026-12-18: text 1,846,848 + data 192,476 + bss
+  3,661,808 B, 52.5 % of int_sram, as on 2026-12-10.
+- E4. Console without a cable (the user was off-site): the board's console
+  also writes every byte to `asi_console_log`, a 16 KiB ring in non-cacheable
+  SRAM (`c/board_s32z2.c`); `scripts/s32-console-log.sh` reads it over JTAG
+  while the core runs. `scripts/s32-ram-run.sh` loads and starts an image the
+  way S32 Design Studio does (NXP's `s32z2e2_generic_bareboard`: SoC reset,
+  RTU0 partition 0 up, R52_0_0 released and halted, then `load`, PC =
+  `Reset_Handler`, detach). The image's own first lines (banner, caches, tick)
+  replace the separate smoke image planned here. Done 2026-12-18.
+- E5. The controller in RAM. First boot 2026-12-18: 2,055,908 B loaded at
+  129 KB/s (23 s). Console: banner, I- and D-cache on, `NETC up, static IP
+  192.168.0.105` with the ETH0 RX clock `switched`, `network ready`; no
+  wall-clock source answered (no SNTP server; 6 s settle); `Controller Node
+  Started` at 8.193 s and `Actuation Safety Island is Live` at 8.198 s, 14
+  tasks; then timer-overrun and release-jitter warnings (spin 72 ms against
+  30 ms declared) and `lwIP ASSERT: pbuf_free: p->ref > 0`, where it stops.
+  Backtrace (attach without reset): `tcpip_thread` -> `tcpip_thread_handle_msg`
+  -> `pbuf_free_int` -> `pbuf_free`: a TX pbuf released by
+  `Tcpip_TxConfirmation` (`pbuf_free_callback`, the poll-mode in-flight queue)
+  after its count had already reached 0, despite patches #5 and #8. Open:
+  instrument the in-flight queue (address and count on enqueue and on
+  confirmation), then network to the host, DDS with Autoware on domain 2.
 - E6. Boot from flash (QSPI) with S32 Flash Tool or the debugger's flash
   programmer. Changes the board's persistent state: ask first.

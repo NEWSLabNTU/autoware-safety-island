@@ -22,57 +22,20 @@
 # its USB network link; see scripts/s32-debug-probe-usb-net.sh). Set
 # JTAG_KHZ to change the JTAG clock (default 4000).
 #
-# The gta server listens on all interfaces while it runs (it has no bind
-# option); the script starts it just for this check and stops it on exit.
+# The servers are started for this check and stopped on exit
+# (scripts/lib/s32-debugger.sh).
 
 set -euo pipefail
 
-PROBE="${1:-${PROBE:-169.254.156.94}}"
-JTAG_KHZ="${JTAG_KHZ:-4000}"
-GTA_PORT="${GTA_PORT:-45000}"
-CCS_PORT=41475  # gta's scripts connect to CCS on this fixed port
+PROBE="${1:-${PROBE:-}}"
+# shellcheck source=lib/s32-debugger.sh
+. "$(dirname "$0")/lib/s32-debugger.sh"
+s32_debugger_check
+s32_debugger_start
 
-die() { echo "s32-jtag-read-id: $*" >&2; exit 1; }
-
-[ -n "${S32DEBUGGER_DIR:-}" ] || die "set S32DEBUGGER_DIR to <S32DS>/S32DS/tools/S32Debugger/Debugger"
-[ -n "${GDB:-}" ] || die "set GDB to a Python-enabled arm gdb (S32DS arm-none-eabi-gdb-py)"
-CCS_BIN="$S32DEBUGGER_DIR/Server/CCS/bin"
-GTA_BIN="$S32DEBUGGER_DIR/Server/gta"
-SCRIPTS="$S32DEBUGGER_DIR/scripts"
-[ -x "$CCS_BIN/ccs" ] || die "no CCS server at $CCS_BIN/ccs"
-[ -x "$GTA_BIN/gta" ] || die "no gta server at $GTA_BIN/gta"
-[ -f "$SCRIPTS/s32z2e2/s32z2e2_init_sequence.py" ] || die "no S32Z2/E2 debugger scripts under $SCRIPTS"
-"$GDB" --batch -nx -ex "python print('py-ok')" 2>/dev/null | grep -q py-ok \
-    || die "$GDB has no Python; use the -py gdb"
-for p in "$CCS_PORT" "$GTA_PORT"; do
-    if ss -ltn | grep -q ":$p "; then die "port $p already in use (another debug session?)"; fi
-done
-
-work="$(mktemp -d)"
-ccs_pid=""
-gta_pid=""
-cleanup() {
-    [ -n "$gta_pid" ] && kill "$gta_pid" 2>/dev/null || true
-    [ -n "$ccs_pid" ] && kill "$ccs_pid" 2>/dev/null || true
-    wait 2>/dev/null || true
-    rm -rf "$work"
-}
-trap cleanup EXIT
-
-(cd "$CCS_BIN" && exec ./ccs -nogfx -noportquit -port "$CCS_PORT" -client local) \
-    >"$work/ccs.log" 2>&1 &
-ccs_pid=$!
-(cd "$GTA_BIN" && exec ./gta -p "$GTA_PORT") >"$work/gta.log" 2>&1 &
-gta_pid=$!
-for _ in $(seq 50); do
-    ss -ltn | grep -q ":$CCS_PORT " && ss -ltn | grep -q ":$GTA_PORT " && break
-    sleep 0.2
-done
-
-cat >"$work/read_id.py" <<EOF
-import sys, gdb
-sys.path.insert(0, "$SCRIPTS/s32z2e2")
-sys.path.insert(0, "$SCRIPTS/utils")
+{
+    s32_py_prologue
+    cat <<EOF
 import gta_lib
 import s32z2e2_context as context
 import s32z2e2_init_sequence as init
@@ -86,14 +49,13 @@ gta_lib.establish_connection(
 out = gdb.execute("monitor mem read 0x42520004 4 physical 2", to_string=True)
 gdb.write("MIDR-BYTES %s\n" % out.strip())
 EOF
+} >"$S32_WORK/read_id.py"
 
-# The S32Debugger's optional gdb extensions may fail to load (they want a
-# full Python stdlib); the attach does not need them.
-"$GDB" --batch -nx -ex "source $work/read_id.py" >"$work/gdb.log" 2>&1 || true
-bytes="$(sed -n 's/^.*MIDR-BYTES \([0-9a-fA-F]\{16\}\).*$/\1/p' "$work/gdb.log" | tail -1)"
+s32_gdb_run "$S32_WORK/read_id.py"
+bytes="$(sed -n 's/^.*MIDR-BYTES \([0-9a-fA-F]\{16\}\).*$/\1/p' "$S32_WORK/gdb.log" | tail -1)"
 if [ -z "$bytes" ]; then
     echo "s32-jtag-read-id: attach or read failed; gdb said:" >&2
-    grep -vE '^(  File|    |Traceback|ModuleNotFoundError|Warning: Loading)' "$work/gdb.log" | tail -15 >&2
+    s32_gdb_errors >&2
     exit 1
 fi
 

@@ -9,7 +9,8 @@
 //     pad -- the hardware-proven sequence of the legacy lane's board_init.c;
 //   * the console: LINFLEXD9 (the kit's FT232 USB-serial), polled TX at
 //     115200 8N1. printf, nano-ros's console hook and the lwIP assert all
-//     reach it;
+//     reach it. Every byte also goes to a RAM log a debugger can read with
+//     no UART attached (asi_console_log, below);
 //   * newlib syscalls a bare-metal image needs;
 //   * the FreeRTOS application hooks and the heap_4 heap.
 //
@@ -107,8 +108,42 @@ static void console_putc(char c) {
     u->UARTSR = LINFLEXD_UARTSR_DTFTFF_MASK;
 }
 
+// The RAM log: every console byte, readable over JTAG with no serial cable
+// (scripts/s32-console-log.sh). It lives in the non-cacheable SRAM
+// (`.mcal_bss_no_cacheable`, 0x3180_0000, non-cacheable in the MPU table), so
+// a debugger reading physical memory while the core runs sees what the core
+// wrote, not a stale line behind the write-back D-cache.
+//
+// Layout, read by the script: `magic` (ASI_CONSOLE_LOG_MAGIC once set up),
+// `written` (bytes ever written, so the newest byte is at
+// `(written - 1) % ASI_CONSOLE_LOG_BYTES`; it wraps after 4 GiB), then the
+// ring. Set up on first use rather than trusting the startup code to zero the
+// section. Not locked: tasks that write at once may interleave, as on the UART.
+#define ASI_CONSOLE_LOG_BYTES  16384U
+#define ASI_CONSOLE_LOG_MAGIC  0x41534931UL  // "ASI1"
+
+typedef struct {
+    volatile uint32_t magic;
+    volatile uint32_t written;
+    volatile char ring[ASI_CONSOLE_LOG_BYTES];
+} asi_console_log_t;
+
+__attribute__((section(".mcal_bss_no_cacheable"), used, aligned(64)))
+asi_console_log_t asi_console_log;
+
+static void console_log_putc(char c) {
+    if (asi_console_log.magic != ASI_CONSOLE_LOG_MAGIC) {
+        asi_console_log.written = 0U;
+        asi_console_log.magic = ASI_CONSOLE_LOG_MAGIC;
+    }
+    const uint32_t n = asi_console_log.written;
+    asi_console_log.ring[n % ASI_CONSOLE_LOG_BYTES] = c;
+    asi_console_log.written = n + 1U;
+}
+
 static void console_write(const char *buf, int len) {
     for (int i = 0; i < len; ++i) {
+        console_log_putc(buf[i]);
         if (buf[i] == '\n') {
             console_putc('\r');
         }
