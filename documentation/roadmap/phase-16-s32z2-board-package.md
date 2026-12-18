@@ -271,12 +271,23 @@ flash until E6, which needs the user's go-ahead.
   `arm-none-eabi-gdb-py`. `scripts/s32-jtag-read-id.sh` attaches to the SoC
   context and reads SIUL2 MIDR1 `0x4D0E0010` (part number field 270, major 1,
   minor 0), MIDR2 `0x50EA0000`.
-- E1. Board facts. Open: from the 400EVB user guide and schematic (NXP site,
-  sign-in): the console UART (which LINFLEXD, its pads, and the USB-serial
-  bridge or header it reaches; nothing but the probe enumerates on the host
-  today), the Ethernet port and PHY wired to NETC, the boot-mode switches,
-  and the power input. Also: does the S32 Debug Probe carry the target UART
-  (its console has a `tgtty` setting, 9600 8N1 now)?
+- E1. Board facts. From NXP's user guide UG10272 Rev. 1.0 (lab NAS,
+  `NXP-S32ZE/docs/`; schematics SCH-89955 and SCH-54935 not yet read). The
+  EVB is a daughtercard (S32Z280-400EVB) on the S32X-MB motherboard.
+  - Console: "LIN9 ... dedicated to the daughtercard USB-UART" (section 3.5),
+    LIN9 TX on GPIO[150], RX on GPIO[151]: the board package's LINFLEXD9 and
+    PORT150 already. The motherboard's own USB/UART is J63 (4.4). Not yet
+    connected to the host.
+  - Ethernet: two 1 Gbit/s RGMII PHYs on the daughtercard, U12 on ETH0 and U58
+    on ETH1 (3.10, 4.6); the board package drives NETC ETH0 over RGMII. PHY
+    part and MDIO address: in the schematic.
+  - Clock: 40 MHz crystal by default (3.3.1.1), as the board states.
+  - JTAG: J129 on the daughtercard, 20-pin 2.54 mm (3.11.2).
+  - Boot: BOOTMOD jumpers J124/J125 and four banks of RCON switches; the
+    defaults boot from QSPI flash "and allow for debug connection" (3.4).
+    Serial boot (UART on LIN9, or CAN): J124 2-3, J125 1-2 (2.2). A RAM load
+    over JTAG needs no change to either.
+  - Power: 12 V supply, switch SW1 (getting-started guide).
 - E2. Silicon revision. Open: map MIDR1 major 1 / minor 0 to the silicon
   revision with the S32Z2 reference manual, and decide the RTD processor
   (`S32Z270` as NXP's lwIP example states, or `S32Z280`; RTD 2.0.1 has both,
