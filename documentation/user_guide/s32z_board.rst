@@ -64,6 +64,58 @@ the image):
 - ``actuation_module/west.yml`` names ``hal_nxp``, which nano-ros's own west
   allowlist leaves out.
 
+*********************************
+Connecting the S32 Debug Probe
+*********************************
+
+The NXP S32 Debug Probe sits between the host and the board: its JTAG cable
+goes to the board's debug header, its USB cable to the host. Over USB it shows
+up as ``15a2:0067`` ("CodeWarrior TAP") with two functions:
+
+- a virtual serial port (``/dev/ttyACM*``, group ``dialout``) carrying the
+  probe's own ``core>`` console (``netparam``, ``netstat``, ``ping`` ...);
+- a virtual Ethernet link. The probe's side uses a 169.254.0.0/16 link-local
+  address and runs no DHCP server, so the host's side needs a link-local
+  address too. The S32 Debugger's CCS server talks to the probe over this
+  link.
+
+Give the host's side of the link an address with NetworkManager (one profile
+bound to that interface; no default route, no DNS):
+
+.. code-block:: console
+
+  $ scripts/s32-debug-probe-usb-net.sh           # create the profile and bring it up
+  $ scripts/s32-debug-probe-usb-net.sh --status  # interface, profile, address
+
+The probe's own address is printed by ``netparam`` on its console (open
+``/dev/ttyACM*`` with any serial terminal).
+
+The S32 Debugger (its ``gta`` and CCS servers and the S32Z2/E2 Python
+scripts) comes from S32 Design Studio 3.6 with the S32Z2/E2 development
+package; it is NXP-licensed and not part of this repository. With it, check
+the JTAG link without changing the target:
+
+.. code-block:: console
+
+  $ S32DEBUGGER_DIR=<S32DS>/S32DS/tools/S32Debugger/Debugger \
+    GDB=<S32DS>/S32DS/tools/gdb-arm/arm32-eabi/bin/arm-none-eabi-gdb-py \
+    scripts/s32-jtag-read-id.sh <probe-ip>
+
+The script attaches to the SoC debug context (powering up the debug port and
+setting the debug-enable bits, as any debug session does), reads the SIUL2
+MCU ID registers MIDR1/MIDR2 and prints the part number and revision fields.
+It does not reset the chip, halt a core or write memory.
+
+.. note::
+
+   This guide and the ``s32z270-rtu0-zephyr`` board target the S32Z270DC2
+   (silicon revision 1.0). The S32Z280 (revision 2.0, e.g. on the
+   S32Z280-400EVB) is a different part; check its memory map, boot core,
+   console UART and Ethernet PHY against the board target before flashing
+   it. On an S32Z280-400EVB the check above reads MIDR1 ``0x4D0E0010``
+   (part number field 270, major 1, minor 0); map the major/minor fields to
+   the silicon revision with the S32Z2 reference manual.
+
 **********
 Flashing
 **********
