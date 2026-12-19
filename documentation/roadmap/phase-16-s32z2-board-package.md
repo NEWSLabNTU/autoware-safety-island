@@ -332,5 +332,37 @@ flash until E6, which needs the user's go-ahead.
   not ready" (no Autoware attached), no assert. Open: network to the host
   (ping 192.168.0.105), DDS with Autoware on domain 2, the start-up timer
   overrun and spin jitter (69 ms against 30 ms declared, first spin only).
-- E6. Boot from flash (QSPI) with S32 Flash Tool or the debugger's flash
-  programmer. Changes the board's persistent state: ask first.
+- E6. Boot from flash (QSPI). User go-ahead 2026-12-19. Flash programmed and
+  verified; the boot itself is not yet seen (needs a power cycle on site).
+  - Flash: QSPI0 HyperFlash S26HS512, 64 MiB, 256 KiB sectors. Before the
+    first write the whole part was read back over JTAG and kept outside the
+    repository (/mnt/mx500/aeon/s32z-qspi-backup/qspi0-orig-64M.bin, sha256
+    ef86418f...): erased except 1 KiB at 0xFF0000, which the island blob
+    (0 to 5.7 MB) does not touch.
+  - `scripts/s32-qspi.sh dump|write`: the S32 Debugger's flash programmer
+    over JTAG, no jumper change. NXP's board init for flash, then gta's
+    `monitor flash` commands (NXP's `fl_*` gdb commands need Python C modules
+    the S32DS gdb lacks). `write` erases, programs, reads back and compares;
+    5,699,536 B take 3 min 20 s.
+  - `scripts/s32-qspi-image.py <elf> <out>`: the BootROM blob. IVT at 0
+    (boot target R52_0), application boot image header at 0x100, code at
+    0x140, which the BootROM copies to RTU0 code RAM (0x32100000 to
+    0x327FFFFF, at most 7 MiB) before starting R52_0 at the entry pointer.
+    The island's DRAM (0x31780000) and non-cacheable SRAM (0x31800000)
+    initialised data ride along past the image's .bss, with a Thumb stub as
+    the entry pointer that copies them into place and branches to
+    Reset_Handler. The image is unchanged from the JTAG one. Format facts
+    from the S32DS IVT tool's S32Z270 description (`mcu_data/.../ivt`) and
+    the S32 Flash Tool's S32Z2 example blob.
+  - Checked over JTAG: the blob's code restored to 0x32100000 and the core
+    started at the stub boots the island (console, NETC up, SNTP, ping).
+  - Not yet: a boot from flash. A RESET_B pulse from the probe (debug-halt
+    requests cleared) boots neither the island blob nor NXP's own example
+    blob (S32 Flash Tool, M33 "TestTransmission", 921600 8E1 on LIN9), so
+    either that pulse is not a real boot or the board's RCON boot settings
+    are not latched for QSPI. UG10272 2.2.2/2.3: flash boot needs J124 1-2,
+    J125 2-3 (parallel RCON boot), RCON BOOT_CFG[4:2] = 001 (HyperFlash), and
+    J247 (LIN_SEL) not routing LIN over the RCON lines at power-on (2-3 for
+    parallel RCON boot; default 2-4, software controlled). Next, on site:
+    power-cycle with SW1 and watch the console; if silent, check J247 and
+    the RCON switches against UG10272 Figure 22.
