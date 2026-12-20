@@ -29,7 +29,13 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-18: 9f7dfa6885, the dated nightly nros-nightly-2026-12-18
+    # ON main, 2026-12-20: 20b8e480a3, the dated nightly nros-nightly-2026-12-20
+    # (200 commits past 9f7dfa6885). Brings s32z270-freertos's lwIP live-graph
+    # sizing only for a Cyclone image (#7188, 82392a103e), the CR52 GIC port's
+    # FPU context for every task and lwIP's netconn semaphore off its TLS slot
+    # (#7104), and nros flash over JTAG for the S32Z270 (#5490, b61464ef7d).
+    #
+    # Before that, ON main, 2026-12-18: 9f7dfa6885, the dated nightly nros-nightly-2026-12-18
     # (58 commits past 500f46a734). Brings the CMake road reading an image's
     # memory.heap_bytes into the FreeRTOS heap (#7028, d24cb06335), the
     # s32z270-freertos heap and lwIP sizing for a live ROS 2 graph (#7029,
@@ -438,7 +444,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 9f7dfa6885a360f4a039fdb15224da18e5651abe
+      revision: 20b8e480a32590fd95e3b9f4a15ab53863a6c984
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract

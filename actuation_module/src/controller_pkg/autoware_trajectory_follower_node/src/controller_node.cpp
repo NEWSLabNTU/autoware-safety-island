@@ -436,15 +436,15 @@ void Controller::on_trajectory(const TrajectoryMsg_Raw& msg_ref)
   // lateral velocity, heading rate and wheel angles. A trajectory that passed
   // SI but failed the follower would keep the source watchdog fresh while
   // every tick published HOLD instead of the required fault response.
-  // nros FixedSequence: `size` is bounded by the generated capacity (250,
+  // nros FixedSequence: `size()` is bounded by the generated capacity (250,
   // Trajectory.points in nros-codegen.toml) and `data` is inline, never null.
-  if (!msg || msg->points.size < vp_reference::kMinFollowerPoints ||
-    msg->points.size > 250)
+  if (!msg || msg->points.size() < vp_reference::kMinFollowerPoints ||
+    msg->points.size() > 250)
   {
     controller->latchFault("invalid autoware trajectory");
     return;
   }
-  for (uint32_t i = 0; i < msg->points.size; ++i) {
+  for (uint32_t i = 0; i < msg->points.size(); ++i) {
     const auto & point = msg->points[i];
     if (!std::isfinite(point.pose.position.x) || !std::isfinite(point.pose.position.y) ||
       !std::isfinite(point.pose.position.z) ||
@@ -502,12 +502,12 @@ void Controller::on_driving_reference(const DrivingReferenceMsg& msg_ref)
         "VP driving reference ignored: %s (%llu ignored so far)", why,
         (unsigned long long)controller->vp_reference_rejects_);
     };
-  if (!msg || msg->speed_horizon_mps.size > vp_reference::kMaxHorizon)
+  if (!msg || msg->speed_horizon_mps.size() > vp_reference::kMaxHorizon)
   {
     controller->latchFault("invalid vp driving reference");
     return;
   }
-  const uint32_t horizon_len = msg->speed_horizon_mps.size;
+  const uint32_t horizon_len = static_cast<uint32_t>(msg->speed_horizon_mps.size());
   const auto reason = vp_reference::referenceReason(
     msg->valid, msg->path_valid, msg->has_source_stamp, horizon_len,
     msg->horizon_dt_s, msg->path_x_max_m);
