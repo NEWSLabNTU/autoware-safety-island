@@ -31,7 +31,9 @@
 #             solicited-resume CPSR fix); port GCC/ARM_CR52_GIC
 #   lwIP      NXP's lwIP 2.2.1 core with its bundled upstream
 #             contrib/ports/freertos sys_arch (the one nano-ros's socket use
-#             needs: per-thread netconn semaphores)
+#             needs: per-thread netconn semaphores), built through nano-ros's
+#             FreeRTOS family wrapper, which keeps those semaphores in TLS
+#             slot 1, clear of the port's FPU-context slot 0
 #   BSP       an OBJECT library: NXP's startup code and the RAM linker script
 #             of the FreeRTOS R52 example, the RTD drivers the NETC path and
 #             the clocks need, the generated configuration, NXP's NETC<->lwIP
@@ -284,7 +286,6 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/board_s32z2.c"
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
-    "${_asi_pkg}/c/lwip_netconn_sem_tls.c"
     "${_asi_pkg}/c/operator_new.cpp")
 if(ASI_S32Z2_PBUF_TRACE)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/pbuf_trace.c")
@@ -369,11 +370,7 @@ set(_asi_link_options
     "-Wl,--wrap=write_ICC_IGRPEN0" "-Wl,--wrap=write_ICC_IGRPEN1"
     "-Wl,--wrap=read_ICC_CTLR" "-Wl,--wrap=write_ICC_CTLR"
     "-Wl,--wrap=write_IMP_CSCTLR" "-Wl,--wrap=write_CSSELR" "-Wl,--wrap=read_CCSIDR"
-    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU"
-    # lwIP's per-thread netconn semaphore in TLS slot 1, clear of the port's
-    # FPU-context slot 0 (c/lwip_netconn_sem_tls.c).
-    "-Wl,--wrap=sys_arch_netconn_sem_get" "-Wl,--wrap=sys_arch_netconn_sem_alloc"
-    "-Wl,--wrap=sys_arch_netconn_sem_free")
+    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU")
 if(ASI_S32Z2_ALL_TASKS_FPU)
     list(APPEND _asi_link_options "-Wl,--wrap=xTaskCreate")
 endif()

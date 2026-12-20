@@ -332,6 +332,14 @@ flash until E6, which needs the user's go-ahead.
   not ready" (no Autoware attached), no assert. Open: network to the host
   (ping 192.168.0.105), DDS with Autoware on domain 2, the start-up timer
   overrun and spin jitter (69 ms against 30 ms declared, first spin only).
+  Since nano-ros nightly-2026-12-20 the FreeRTOS family carries the slot
+  move itself (two TLS slots, lwIP's netconn semaphore in slot 1, and
+  `lwip_socket_thread_init()` after `tcpip_init()`; nano-ros GitHub #7104 and
+  #7105), so `c/lwip_netconn_sem_tls.c`, its three linker wraps and the
+  board's own TLS count are gone; `c/fpu_tasks.c` stays for the tasks that
+  NXP's and the island's code create with plain `xTaskCreate`. Checked
+  2026-12-21 by a RAM run over JTAG: console, NETC up, SNTP, 14 tasks, ping,
+  and the island's topics seen from the host on domain 2; no lwIP assert.
 - E6. Boot from flash (QSPI). User go-ahead 2026-12-19. Flash programmed and
   verified; the boot itself is not yet seen (needs a power cycle on site).
   - Flash: QSPI0 HyperFlash S26HS512, 64 MiB, 256 KiB sectors. Before the

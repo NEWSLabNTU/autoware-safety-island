@@ -41,7 +41,9 @@
  * needs each FP-using task created by xTaskCreateFpu / xTaskCreateStaticFpu
  * (the context pointer lives in thread-local storage slot 0), and the compiler
  * may emit VFP/NEON in any function. nrosconfigTASK_CREATE_FPU makes nano-ros's
- * own task creation use them (nros-board-freertos/c/nros_freertos_task_create.h). */
+ * own task creation use them (nros-board-freertos/c/nros_freertos_task_create.h).
+ * The family configuration included below already gives two TLS slots and
+ * keeps lwIP's per-thread netconn semaphore in slot 1, clear of the port's. */
 #define nrosconfigTASK_CREATE_FPU 1
 #define configENABLE_FPU          1
 
@@ -55,13 +57,6 @@
 #include "nros_freertos_family_config.h"
 
 /* ---- The values NXP's port needs, replacing the family's ---- */
-
-/* Two thread-local storage slots: NXP's port owns slot 0 (each task's FPU
- * context, set by xTaskCreateFpu), so lwIP's per-thread netconn semaphore
- * moves to slot 1 (c/lwip_netconn_sem_tls.c). With one slot shared, the FPU
- * switch overwrote lwIP's semaphores (first boot on the S32Z280-400EVB). */
-#undef configNUM_THREAD_LOCAL_STORAGE_POINTERS
-#define configNUM_THREAD_LOCAL_STORAGE_POINTERS 2
 
 /* Interrupt priorities, as NXP's configuration for this port states them. The
  * port masks with configMAX_SYSCALL_INTERRUPT_PRIORITY and routes an IRQ
