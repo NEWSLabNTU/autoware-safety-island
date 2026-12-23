@@ -83,6 +83,37 @@ static void s32z2_enable_eth0_rx_clock(void) {
     }
 }
 
+#ifdef ASI_S32Z2_NETC_DIAG
+// Every 5 s: ENETC0 SI0 Tx/Rx BD ring 0 registers and switch port 0's MAC
+// counters, read by the core (the debug probe cannot reach NETC). For chasing
+// a datapath that stops; off by default (ASI_S32Z2_NETC_DIAG).
+#define SI0_BASE 0x74B00000U
+#define SW0_MAC0_BASE 0x74A05000U
+static void s32z2_netc_diag_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        printf("netc-diag: tx pi/ci r0 %lu/%lu r1 %lu/%lu r2 %lu/%lu r3 %lu/%lu sr0-3 %lx %lx %lx %lx"
+               " | rx0 sr=%lx pi=%lu ci=%lu | mac0 tfrm=%lu terr=%lu rfrm=%lu rerr=%lu rdrp=%lu rxpf=%lu\n",
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8018U), (unsigned long)NETC_REG32(SI0_BASE + 0x801CU),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8218U), (unsigned long)NETC_REG32(SI0_BASE + 0x821CU),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8418U), (unsigned long)NETC_REG32(SI0_BASE + 0x841CU),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8618U), (unsigned long)NETC_REG32(SI0_BASE + 0x861CU),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8004U), (unsigned long)NETC_REG32(SI0_BASE + 0x8204U),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8404U), (unsigned long)NETC_REG32(SI0_BASE + 0x8604U),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8104U),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x8118U),
+               (unsigned long)NETC_REG32(SI0_BASE + 0x810CU),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x220U),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x238U),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x120U),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x138U),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x158U),
+               (unsigned long)NETC_REG32(SW0_MAC0_BASE + 0x118U));
+    }
+}
+#endif
+
 static void ip4_from_bytes(ip4_addr_t *out, const uint8_t b[4]) {
     IP4_ADDR(out, b[0], b[1], b[2], b[3]);
 }
@@ -134,6 +165,9 @@ int nros_board_register_netif(const uint8_t mac[6], const uint8_t ip[4],
     LOCK_TCPIP_CORE();
     etharp_gratuitous(&s_netif);
     UNLOCK_TCPIP_CORE();
+#ifdef ASI_S32Z2_NETC_DIAG
+    (void)xTaskCreate(s32z2_netc_diag_task, "netc_diag", 1024, NULL, 1, NULL);
+#endif
     return 0;
 }
 

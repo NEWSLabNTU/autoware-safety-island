@@ -86,33 +86,79 @@
              (void)pbuf_free(q);
          }
  
-@@ -474,6 +516,17 @@
+@@ -467,18 +509,35 @@
+     }
+     return ret;
+ #else
++    /* [actuation patch #9] Poll mode copies each frame into a PBUF_POOL pbuf and
++       queues the NETC receive buffer for return to the driver at once (the poll
++       thread hands it back after Eth_Receive returns, see ethif_poll_thread).
++       The zero-copy path (a PBUF_REF on the DMA buffer, given back only when lwIP
++       frees the pbuf) let socket backlogs pin the ring: CycloneDDS's sockets
++       queue up to DEFAULT_UDP_RECVMBOX_SIZE pbufs each, and a discovery burst
++       from a host parked all ETH_RXBD_NUM buffers in them, after which nothing
++       more was received (no ARP, ping dead) while the island kept running.
++       Copied frames can only exhaust the pbuf pool, which drops and recovers. */
+     if (NULL != ethif_pbuf)
+     {
+-        ret = ERR_OK;
+-        ethif_pbuf->custom_free_function = ethif_pbuf_free_custom;
+-
+-        struct pbuf* p = pbuf_alloced_custom(PBUF_RAW, size, PBUF_REF, ethif_pbuf, data, size);
++        /* allocated above for the zero-copy path; not used by the copy */
++        LWIP_MEMPOOL_FREE(RX_POOL, ethif_pbuf);
++    }
++    {
++        struct pbuf* p = pbuf_alloc(PBUF_RAW, size, PBUF_POOL);
  
-         struct pbuf* p = pbuf_alloced_custom(PBUF_RAW, size, PBUF_REF, ethif_pbuf, data, size);
- 
-+        /* [actuation patch #6] Poll mode (STD_OFF) must set if_idx + rx_buf, just
-+           like the STD_ON branch above: ethif_pbuf_free_custom() reads exactly
-+           these (pc->pbuf.if_idx, pc->pbuf.rx_buf) to hand the RX buffer back to
-+           the driver via Eth_43_NETC_ProvideRxBuffer when the pbuf is freed.
-+           Upstream left them unset here, so freed RX pbufs returned a garbage
-+           buffer pointer -> the RX ring was never replenished and stalled after
-+           the initial ETH_RXBD_NUM buffers were consumed (RBPIR stuck, RBDCR
-+           climbing, RX dead after ~16 frames). */
-+        p->if_idx = netif_get_index(netif);
-+        p->rx_buf = data;
-+
-         if (ERR_OK != netif->input(p, netif))
+-        if (ERR_OK != netif->input(p, netif))
++        if (NULL != p)
          {
-             LWIP_DEBUGF(NETIF_DEBUG, ("ethif_input: IP input error\n"));
-@@ -519,7 +572,6 @@
+-            LWIP_DEBUGF(NETIF_DEBUG, ("ethif_input: IP input error\n"));
+-            (void)pbuf_free(p);
++            ret = ERR_OK;
++            (void)pbuf_take(p, data, size);
++            if (ERR_OK != netif->input(p, netif))
++            {
++                LWIP_DEBUGF(NETIF_DEBUG, ("ethif_input: IP input error\n"));
++                (void)pbuf_free(p);
++            }
+         }
++        /* The frame is copied (or dropped): the buffer goes back either way. */
++        (void)sys_mbox_trypost_fromisr((sys_mbox_t *)&rx_buffs, (void *)data);
+     }
+     return ret;
+ #endif /* STD_OFF == ETH_43_NETC_RX_IRQ_ENABLED */
+@@ -507,19 +566,21 @@
+ 
+     while (1)
+     {
+-        /* Free any completed receive buffers */
+-        while (0 == sys_arch_mbox_tryfetch((sys_mbox_t *)&rx_buffs, (void**)&bd.data))
+-        {
+-
+-        }
+-
+         do
+         {
+         	/* Call Eth_Receive until there are no more packets */
          	Eth_Receive(instance, ETH_QUEUE, &Status);
  
- 			Eth_TxConfirmation(instance);
--
+-			Eth_TxConfirmation(instance);
++            /* [actuation patch #9] Give the buffers ethif_input copied out back
++               to the driver, outside its receive callback. */
++            while (0 == sys_arch_mbox_tryfetch((sys_mbox_t *)&rx_buffs, (void**)&bd.data))
++            {
++                sys_arch_protect();
++                Eth_43_NETC_ProvideRxBuffer(netif_cfg[instance]->num, 0, bd.data);
++                sys_arch_unprotect(0);
++            }
+ 
++			Eth_TxConfirmation(instance);
          } while (ETH_NOT_RECEIVED != Status);
  
          OsIf_TimeDelay(1);
-@@ -643,7 +695,6 @@
+@@ -643,7 +704,6 @@
          do
          {
              status = Eth_43_NETC_SendFrame(netif_cfg[netif->num]->num, 0, q->payload, &q->tot_len, &bufferIndex, TRUE);
@@ -120,7 +166,7 @@
          }
          while (BUFREQ_OK != status);
  
-@@ -752,13 +803,16 @@
+@@ -752,13 +812,16 @@
      NETIF_SET_CHECKSUM_CTRL(netif, NETIF_CHECKSUM_SETTING);
  
      g_netif[netif->num] = netif;
@@ -139,7 +185,7 @@
      Eth_SetControllerMode(netif->num, ETH_MODE_ACTIVE);
  #if STD_ON == ETH_UPDATE_PHYS_ADDR_FILTER_API
      Eth_UpdatePhysAddrFilter(netif->num, netif->hwaddr, ETH_ADD_TO_FILTER);
-@@ -883,10 +937,16 @@
+@@ -883,10 +946,16 @@
      /* initialize the hardware */
      ethif_low_level_init(netif);
  
@@ -158,7 +204,7 @@
  
      return ret;
  }
-@@ -1104,8 +1164,6 @@
+@@ -1104,8 +1173,6 @@
  *                                       Ethif stub
  ==================================================================================================*/
  
@@ -167,7 +213,7 @@
  /**
  * @brief          This function handles the received Ethernet frame.
  * @details        Function should parse the received frame and pass the gathered
-@@ -1133,9 +1191,6 @@
+@@ -1133,9 +1200,6 @@
                          const uint8_t* DataPtr,\
                          uint16_t LenByte)
  {
@@ -177,7 +223,7 @@
      DataPtr -= ETHIF_FRAME_PAYLOAD_OFFSET;
      LenByte += ETHIF_FRAME_HEADER_LENGTH;
  
-@@ -1163,7 +1218,6 @@
+@@ -1163,7 +1227,6 @@
                            Eth_BufIdxType BufIdx, \
                            Std_ReturnType Result)
  {
@@ -185,7 +231,7 @@
      uint8_t i;
  #if(STD_OFF == ETH_43_NETC_RX_IRQ_ENABLED)
      struct pbuf *p;
-@@ -1175,7 +1229,9 @@
+@@ -1175,7 +1238,9 @@
          (void)pbuf_free_callback(p);
      }
  #endif /* !NO_SYS */

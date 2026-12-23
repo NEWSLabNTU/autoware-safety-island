@@ -65,6 +65,8 @@ set(ASI_S32Z2_C_OPT "-O0" CACHE STRING
 # which lwIP's and FreeRTOS's own tasks do (measured on the S32Z280-400EVB).
 option(ASI_S32Z2_ALL_TASKS_FPU
     "asi-s32z270-rtd: route xTaskCreate through the port's xTaskCreateFpu" ON)
+option(ASI_S32Z2_NETC_DIAG
+    "asi-s32z270-rtd: print NETC ring registers and MAC counters every 5 s" OFF)
 option(ASI_S32Z2_PBUF_TRACE
     "asi-s32z270-rtd: trace pbuf_coalesce / pbuf_free_callback in eth_port.c" OFF)
 
@@ -131,6 +133,11 @@ find_program(_asi_patch patch REQUIRED)
 set(_asi_stage "${CMAKE_BINARY_DIR}/asi-s32z270-rtd")
 file(SHA256 "${_asi_pkg}/vendor_patched/port.c.patch" _asi_port_patch_sha)
 file(SHA256 "${_asi_pkg}/vendor_patched/eth_port.c.patch" _asi_eth_patch_sha)
+# The stamp is only compared when CMake configures, so an edited patch must
+# make the build reconfigure; without this the old staged copies were built.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${_asi_pkg}/vendor_patched/port.c.patch"
+    "${_asi_pkg}/vendor_patched/eth_port.c.patch")
 set(_asi_stamp_text "${FREERTOS_PATH}|${LWIP_PATH}|${S32CT_GENERATED_DIR}|${_asi_port_patch_sha}|${_asi_eth_patch_sha}")
 set(_asi_stamp "${_asi_stage}/.stamp")
 set(_asi_old_stamp "")
@@ -287,6 +294,9 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
     "${_asi_pkg}/c/operator_new.cpp")
+if(ASI_S32Z2_NETC_DIAG)
+    target_compile_definitions(asi_s32z2_bsp PRIVATE ASI_S32Z2_NETC_DIAG=1)
+endif()
 if(ASI_S32Z2_PBUF_TRACE)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/pbuf_trace.c")
 endif()
