@@ -14,15 +14,18 @@ outside code RAM (DRAM at 0x31780000, the non-cacheable SRAM at 0x31800000),
 which the BootROM's single copy cannot place. This packer appends those
 segments to the code-RAM block, past the image's last code-RAM byte (its
 .bss included), and adds a short Thumb stub after them. The entry pointer is
-the stub: it copies each appended segment to its address, then jumps to the
-ELF entry (Reset_Handler) in the state its mapping symbol says. Nothing in
+the stub: it ECC-initialises RTU0's data RAM banks (D0..D2, which nothing
+has touched since power-on; the S32 Debugger does the same before a JTAG
+load), copies each appended segment to its address, then jumps to the ELF
+entry (Reset_Handler) in the state its mapping symbol says. Nothing in
 the image itself changes, so the flash-booted image is byte for byte the one
 loaded over JTAG.
 
 Blob layout (offsets in flash):
   0x000  IVT, 256 bytes: tag 0xD1, length 0x0100, version 0x60; the
          application boot image pointer at +0x20; boot configuration at
-         +0x28 (bits [2:1] = boot target, 01b = R52_0); the rest erased.
+         +0x28 (0x1 = boot target R52_0, the word NXP's IVT tool
+         writes); the rest erased.
   0x200  QuadSPI parameter block, left erased (no 0x5A5A5A5A magic): the
          BootROM's flash setup then comes from the RCON switches alone.
   0x1000 Application boot image header: tag 0xD5, version 0x60; RAM start
@@ -51,7 +54,7 @@ IVT_SIZE = 0x100
 # 0x5A5A5A5A); NXP's IVT tool keeps every pointer out of it. Keep it erased.
 APP_HDR = 0x1000
 CODE_OFF = APP_HDR + 0x40
-BOOT_TARGET_R52_0 = 0b01 << 1
+BOOT_TARGET_R52_0 = 0x1  # the word NXP's IVT tool writes for R52_0 (0x0 is the M33)
 PT_LOAD = 1
 
 
@@ -93,7 +96,37 @@ STUB_S = r"""
     .arch armv8-r
     .thumb
     .global _start
+    .arm
 _start:
+    @ The BootROM starts R52_0 at the entry pointer in A32 state, as at a
+    @ vector table's reset entry (NXP: the entry pointer is the VTABLE
+    @ address), so the first two instructions are A32 and switch to Thumb.
+    add     r12, pc, #1         @ pc reads as this instruction + 8
+    bx      r12
+    .thumb
+    @ ECC-initialise RTU0's data RAM banks first: nothing has written them
+    @ since power-on (the BootROM fills code RAM only), and the S32 Debugger
+    @ runs this same sequence (s32z2e2_init_sequence.py, _rtu_sram_init) on
+    @ every bank before a JTAG load. Per bank: RAMMAXA, clear RAMSR.IDONE,
+    @ RAMIAS 0, RAMIAE 0xFFFF, RAMCR.INITREQ, then wait for IDONE.
+    adr     r5, srams
+4:  ldr     r0, [r5], #4        @ SRAM controller base, 0 ends the list
+    cbz     r0, 6f
+    ldr     r1, [r5], #4        @ its RAMMAXA value
+    str     r1, [r0, #0x40]
+    movs    r2, #1
+    str     r2, [r0, #0xC]
+    movs    r2, #0
+    str     r2, [r0, #4]
+    movw    r2, #0xFFFF
+    str     r2, [r0, #8]
+    movs    r2, #1
+    str     r2, [r0]
+5:  ldr     r2, [r0, #0xC]
+    lsls    r2, r2, #31
+    beq     5b
+    b       4b
+6:  dsb     sy
     adr     r0, table
 1:  ldr     r1, [r0], #4        @ source (in code RAM), 0 ends the table
     cbz     r1, 3f
@@ -109,6 +142,11 @@ _start:
     ldr     r0, entry
     bx      r0
     .balign 4
+srams:                          @ RTU0_SRAMCTL_D0..D2 and their RAMMAXA
+    .word   0x761D0000, 0x317BFFFF
+    .word   0x761E0000, 0x317FFFFF
+    .word   0x761F0000, 0x3187FFFF
+    .word   0
 entry:
     .word   0
 table:
@@ -163,7 +201,16 @@ def main():
         img += blob
         img += b"\0" * ((-len(img)) % 0x100)
 
+    # The BootROM starts R52_0 at the RAM start pointer, in A32 state, as at
+    # a vector table (NXP: the entry pointer must be the VTABLE address; a
+    # pointer elsewhere in code RAM does not start the core). The image's
+    # first word becomes an A32 branch to the stub, and the stub's last copy
+    # puts the original word back before it jumps to the ELF entry.
+    copies.append((base + len(img), base, 4))
+    img += img[0:4]
+
     stub_addr = base + len(img)
+    struct.pack_into("<I", img, 0, 0xEA000000 | (((stub_addr - (base + 8)) >> 2) & 0xFFFFFF))
     target = entry | 1 if thumb else entry & ~1
     img += assemble_stub(a.as_bin, target, copies)
     img += b"\0" * ((-len(img)) % 64)
@@ -177,12 +224,12 @@ def main():
     struct.pack_into("<I", ivt, 0x2C, 0)
     hdr = bytearray(b"\xff" * (CODE_OFF - APP_HDR))
     hdr[0:4] = bytes([0xD5, 0x00, 0x00, 0x60])
-    struct.pack_into("<III", hdr, 4, base, stub_addr, len(img))
+    struct.pack_into("<III", hdr, 4, base, base, len(img))
 
     with open(a.out, "wb") as f:
         f.write(ivt + b"\xff" * (APP_HDR - IVT_SIZE) + hdr + img + b"\xff" * 16)
-    print("%s: code 0x%08x..0x%08x (%d bytes), stub (entry pointer) 0x%08x -> %s 0x%08x"
-          % (a.out, base, base + len(img), len(img), stub_addr,
+    print("%s: code 0x%08x..0x%08x (%d bytes), entry 0x%08x -> stub 0x%08x -> %s 0x%08x"
+          % (a.out, base, base + len(img), len(img), base, stub_addr,
              "Thumb" if thumb else "ARM", entry & ~1))
     for src, dst, n in copies:
         print("  copy 0x%08x -> 0x%08x, %d bytes" % (src, dst, n))
