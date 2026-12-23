@@ -341,7 +341,8 @@ flash until E6, which needs the user's go-ahead.
   2026-12-21 by a RAM run over JTAG: console, NETC up, SNTP, 14 tasks, ping,
   and the island's topics seen from the host on domain 2; no lwIP assert.
 - E6. Boot from flash (QSPI). User go-ahead 2026-12-19. Flash programmed and
-  verified; the boot itself is not yet seen (needs a power cycle on site).
+  verified; the BootROM's flash path proven on 2026-12-23 (NXP's own blob);
+  the island blob with the corrected boot target not yet power-cycled.
   - Flash: QSPI0 HyperFlash S26HS512, 64 MiB, 256 KiB sectors. Before the
     first write the whole part was read back over JTAG and kept outside the
     repository (/mnt/mx500/aeon/s32z-qspi-backup/qspi0-orig-64M.bin, sha256
@@ -351,26 +352,38 @@ flash until E6, which needs the user's go-ahead.
     over JTAG, no jumper change. NXP's board init for flash, then gta's
     `monitor flash` commands (NXP's `fl_*` gdb commands need Python C modules
     the S32DS gdb lacks). `write` erases, programs, reads back and compares;
-    5,699,536 B take 3 min 20 s.
-  - `scripts/s32-qspi-image.py <elf> <out>`: the BootROM blob. IVT at 0
-    (boot target R52_0), application boot image header at 0x100, code at
-    0x140, which the BootROM copies to RTU0 code RAM (0x32100000 to
-    0x327FFFFF, at most 7 MiB) before starting R52_0 at the entry pointer.
-    The island's DRAM (0x31780000) and non-cacheable SRAM (0x31800000)
-    initialised data ride along past the image's .bss, with a Thumb stub as
-    the entry pointer that copies them into place and branches to
-    Reset_Handler. The image is unchanged from the JTAG one. Format facts
-    from the S32DS IVT tool's S32Z270 description (`mcu_data/.../ivt`) and
-    the S32 Flash Tool's S32Z2 example blob.
-  - Checked over JTAG: the blob's code restored to 0x32100000 and the core
-    started at the stub boots the island (console, NETC up, SNTP, ping).
-  - Not yet: a boot from flash. A RESET_B pulse from the probe (debug-halt
-    requests cleared) boots neither the island blob nor NXP's own example
-    blob (S32 Flash Tool, M33 "TestTransmission", 921600 8E1 on LIN9), so
-    either that pulse is not a real boot or the board's RCON boot settings
-    are not latched for QSPI. UG10272 2.2.2/2.3: flash boot needs J124 1-2,
-    J125 2-3 (parallel RCON boot), RCON BOOT_CFG[4:2] = 001 (HyperFlash), and
-    J247 (LIN_SEL) not routing LIN over the RCON lines at power-on (2-3 for
-    parallel RCON boot; default 2-4, software controlled). Next, on site:
-    power-cycle with SW1 and watch the console; if silent, check J247 and
-    the RCON switches against UG10272 Figure 22.
+    5.7 MB take 3 min 20 s.
+  - `scripts/s32-qspi-image.py <elf> <out>`: the BootROM blob. IVT at 0,
+    boot configuration word 0x1 (boot target R52_0), application boot image
+    header at 0x1000, code at 0x1040, which the BootROM copies to RTU0 code
+    RAM (0x32100000 to 0x327FFFFF, at most 7 MiB). The entry pointer is the
+    RAM start, where the R52 starts in A32 state as at a vector table: the
+    image's first word is replaced by an A32 branch to a stub past the
+    image. The stub ECC-initialises RTU0's data RAM banks D0..D2 (the
+    sequence the S32 Debugger runs before a JTAG load), copies the island's
+    DRAM (0x31780000) and non-cacheable SRAM (0x31800000) initialised data
+    into place, restores the first word and branches to Reset_Handler. The
+    running image is unchanged from the JTAG one.
+  - Board settings for flash boot (UG10272; read back over JTAG from the
+    BootROM's latched BOOT_CFG, BMR1 at 0x42280000, whose bytes are in
+    reverse order: [31:24] = SW4 = BOOT_CFG[7:0], then SW5, SW6, SW7):
+    J124 1-2 and J125 2-3 (parallel RCON boot; BMR2 BOOTMODE 00); the RCON
+    DIP switches as UG10272 Figure 22 (SW4 {3}, SW5 {4,5}, SW6 {4,7}, SW7
+    {5,6,8} ON; BMR1 = 0x041848B0: HyperFlash, CAS 3, differential clock);
+    J247 and J248 at 2-4, their default, where the RCON/LIN multiplexers
+    follow SOFT_RESET (RCON lines at reset, LIN9 console after). At 1-2 the
+    LIN transceivers corrupted RCON bits (one read 0x141048B0, an invalid
+    flash type). The board had arrived with SW4 switch 4 also ON (Octal
+    flash) and J247/J248 at 1-2.
+  - 2026-12-23 on site: NXP's S32 Flash Tool example blob (M33 boot target,
+    IVT word 0x0) was copied by the BootROM to SMU SRAM 0x25000000 after a
+    power cycle: the flash path works. No R52 blob started. Checked with
+    NXP's IVT tool run headless (S32DS 3.6.10, `-HeadlessTool IVT -Load
+    <mex> -ExportBlob <dir>`, boot target R52_0): its boot configuration
+    word is 0x1, the packer had written 0x2. Fixed (8911065) together with
+    the entry pointer and the D0..D2 init above, written and verified, not
+    yet power-cycled. A reset from the probe (RESET_B, or an MC_ME
+    destructive-reset request) did not re-run the BootROM's flash boot, so
+    each test needs a power cycle (unplug P1, or the slide switch by
+    12V_IN). SW8 POR RESET and SW9 SOFT RESET were only tried with the old
+    0x2 blob.
