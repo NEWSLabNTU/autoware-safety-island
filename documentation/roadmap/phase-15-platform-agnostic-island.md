@@ -1684,10 +1684,25 @@ workspace configure printed `[tracing-custom-backend-patch] patched .../zephyr/s
     offset outside the step window (from the step to the first post-step
     answer plus 2 s), when any sample outside the boot window (from the
     first stamp to the first re-sync answer plus 2 s) and the step window
-    is older than 1 s, or when a
+    is older than 1 s once the guest's drift since the last answer is
+    taken off, or when a
     stamp is ahead of the server, or goes back, by more than twice the
     interval plus 1 s. The console, server log, probe CSV and summary go to
     the `zephyr-fvp-logs` artifact.
+  - The guest's drift (2026-12-23): the sawtooth also runs the other way. A
+    GitHub runner under load ran the FVP guest at 0.63x real time (ASI runs
+    50585166343 and 50594725663), so between two answers the stamps fell
+    behind by 37% of the time since the answer: 0.7 s in a 2 s gap, 1.13 s
+    in one 3.2 s gap, which failed the old flat 1 s limit with the clock
+    working as designed (the residual after the drift was at most 105 ms).
+    The check now measures the guest's rate from the stamps (the median,
+    over the gaps between answers, of stamp time per host second), reports
+    it, takes `time since the last answer x (1 - rate)` off each graded age
+    when the rate is below 1, and fails when the rate is below 0.2 so that a
+    stalled clock cannot pass as a slow one. Re-graded offline: the two
+    failing runs pass (rates 0.618 and 0.634), the passing run 50646655789 is
+    unchanged (rate 1.121), and 1.5 s stale stamps injected mid-run, or a
+    clock that stops between answers, still fail.
   - Local run (docker `--network none`, NET_ADMIN, /dev/net/tun; image
     `asi-demo-bridge:2.0.0` for rclpy), interval 2000 ms: the console logs
     "nros: SNTP re-sync every 2000 ms", "nros: SNTP re-sync paced on the

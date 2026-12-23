@@ -43,7 +43,18 @@
 #     delay-compensated; see also 3013). The summary reports the boot
 #     window's ages; they do not fail the check;
 #   - outside those two windows no stamp is stale: no age above
-#     RESYNC_MAX_STALE_S (default 1 s);
+#     RESYNC_MAX_STALE_S (default 1 s) once the guest's own drift since the
+#     last answer is taken off. Between two answers the island's wall clock
+#     advances on the guest's clock, so on a guest slower than real time its
+#     stamps fall behind by the time since the answer times (1 - the guest's
+#     rate): a GitHub runner under load ran the FVP guest at 0.63x, and a
+#     3.2 s gap between answers put a stamp 1.13 s behind with nothing wrong
+#     (ASI run 50594725663; the same run on a faster runner, 0.94x the other
+#     way, passed). The rate is measured from the stamps themselves (the
+#     median, over the gaps, of stamp time per host second), reported, and
+#     must be at least RESYNC_MIN_GUEST_RATE (default 0.2), so a clock that
+#     stops does not pass as a slow one. A stamp that stays stale right after
+#     an answer still fails: the allowance is zero at the answer;
 #   - no stamp is further ahead of the server than RESYNC_MAX_AHEAD_S, and no
 #     stamp goes back by more than that (default twice the interval plus
 #     1 s). The FVP runs its guest clock faster than real time (about 2x
@@ -65,6 +76,7 @@ STEP_SECONDS="${RESYNC_STEP_SECONDS:-1000}"
 STEP_AFTER="${RESYNC_STEP_AFTER_SECONDS:-60}"
 AFTER_STEP="${RESYNC_AFTER_STEP_SECONDS:-60}"
 MAX_STALE="${RESYNC_MAX_STALE_S:-1.0}"
+MIN_GUEST_RATE="${RESYNC_MIN_GUEST_RATE:-0.2}"
 SETTLE="${RESYNC_SETTLE_S:-2}"
 PROBE_SETUP="${STAMP_PROBE_SETUP:-/opt/autoware/setup.bash}"
 LOG_DIR="${RESYNC_LOG_DIR:-${FVP_TAP_LOG_DIR:-}}"
@@ -165,13 +177,14 @@ wait "${probe_pid}" 2>/dev/null || true
 
 set +e
 python3 - "${fvp_log}" "${sntp_log}" "${probe_csv}" "${interval_ms}" "${MAX_STALE}" \
-  "${MAX_AHEAD}" "${SETTLE}" "${STEP_SECONDS}" <<'PY' | tee "${summary}"
+  "${MAX_AHEAD}" "${SETTLE}" "${STEP_SECONDS}" "${MIN_GUEST_RATE}" <<'PY' | tee "${summary}"
+import bisect
 import re
 import sys
 
 fvp_log, sntp_log, csv_path = sys.argv[1:4]
 interval_s = int(sys.argv[4]) / 1000.0
-max_stale, max_ahead, settle, step_s = (float(v) for v in sys.argv[5:9])
+max_stale, max_ahead, settle, step_s, min_rate = (float(v) for v in sys.argv[5:10])
 fails = []
 
 console = open(fvp_log, encoding="utf-8", errors="replace").read()
@@ -268,9 +281,51 @@ if first_new is None:
     fails.append("no stamp followed the step")
 if not post:
     fails.append("no samples after the step window")
-outside = [a for r, _, a in rows if boot_end <= r < step_at or r >= window_end]
+# The guest's rate: within each gap between two answers (outside the boot
+# and step windows) the stamps advance on the guest's clock, so the slope of
+# stamp time against host time is the guest's rate there. The median over
+# the gaps is the run's.
+def last_answer(r):
+    i = bisect.bisect_right(answers, r) - 1
+    return answers[i] if i >= 0 else None
+
+
+def graded(r):
+    return boot_end <= r < step_at or r >= window_end
+
+
+by_gap = {}
+for r, stamp, _ in rows:
+    if graded(r) and last_answer(r) is not None:
+        by_gap.setdefault(last_answer(r), []).append((r, stamp))
+slopes = []
+for pts in by_gap.values():
+    if len(pts) < 10:
+        continue
+    mr = sum(p[0] for p in pts) / len(pts)
+    ms = sum(p[1] for p in pts) / len(pts)
+    den = sum((p[0] - mr) ** 2 for p in pts)
+    if den > 0:
+        slopes.append(sum((p[0] - mr) * (p[1] - ms) for p in pts) / den)
+guest_rate = sorted(slopes)[len(slopes) // 2] if slopes else None
+if guest_rate is None:
+    fails.append("no gap between answers had enough samples to measure the guest's rate")
+    guest_rate = 1.0
+else:
+    print(f"guest rate: {guest_rate:.3f} image s per host s (median of {len(slopes)} gaps)")
+    if guest_rate < min_rate:
+        fails.append(f"the stamps advanced at {guest_rate:.3f} image s per host s, "
+                     f"below {min_rate}: the island's clock stalls")
+lag = max(0.0, 1.0 - guest_rate)
+outside = []
+for r, _, a in rows:
+    if graded(r):
+        since = r - last_answer(r) if last_answer(r) is not None else 0.0
+        outside.append(a - since * lag)
+describe("age outside the windows, less the guest's drift since the last answer", outside)
 if any(a > max_stale for a in outside):
-    fails.append(f"a stamp outside the boot and step windows is older than {max_stale} s")
+    fails.append(f"a stamp outside the boot and step windows is older than {max_stale} s "
+                 f"beyond the guest's drift")
 if any(a < -max_ahead for _, _, a in rows):
     fails.append(f"a stamp ran ahead of the server by more than {max_ahead} s")
 back = [p[1] - c[1] for p, c in zip(rows, rows[1:]) if c[1] < p[1]]
