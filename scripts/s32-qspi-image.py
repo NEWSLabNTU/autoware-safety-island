@@ -23,10 +23,12 @@ Blob layout (offsets in flash):
   0x000  IVT, 256 bytes: tag 0xD1, length 0x0100, version 0x60; the
          application boot image pointer at +0x20; boot configuration at
          +0x28 (bits [2:1] = boot target, 01b = R52_0); the rest erased.
-  0x100  Application boot image header: tag 0xD5, version 0x60; RAM start
+  0x200  QuadSPI parameter block, left erased (no 0x5A5A5A5A magic): the
+         BootROM's flash setup then comes from the RCON switches alone.
+  0x1000 Application boot image header: tag 0xD5, version 0x60; RAM start
          pointer (+0x4), RAM entry pointer (+0x8), code length (+0xC);
          48 reserved bytes.
-  0x140  Code: the bytes copied to the RAM start pointer.
+  0x1040 Code: the bytes copied to the RAM start pointer.
   then   16 bytes reserved for a GMAC (unused without secure boot).
 
 Usage:
@@ -45,8 +47,10 @@ RTU0_CODE_LO = 0x32100000
 RTU0_CODE_HI = 0x32800000  # exclusive
 MAX_CODE_LEN = 7340032
 IVT_SIZE = 0x100
-APP_HDR = 0x100
-CODE_OFF = 0x140
+# 0x200-0x3FF is the BootROM's optional QuadSPI parameter block (magic
+# 0x5A5A5A5A); NXP's IVT tool keeps every pointer out of it. Keep it erased.
+APP_HDR = 0x1000
+CODE_OFF = APP_HDR + 0x40
 BOOT_TARGET_R52_0 = 0b01 << 1
 PT_LOAD = 1
 
@@ -176,7 +180,7 @@ def main():
     struct.pack_into("<III", hdr, 4, base, stub_addr, len(img))
 
     with open(a.out, "wb") as f:
-        f.write(ivt + hdr + img + b"\xff" * 16)
+        f.write(ivt + b"\xff" * (APP_HDR - IVT_SIZE) + hdr + img + b"\xff" * 16)
     print("%s: code 0x%08x..0x%08x (%d bytes), stub (entry pointer) 0x%08x -> %s 0x%08x"
           % (a.out, base, base + len(img), len(img), stub_addr,
              "Thumb" if thumb else "ARM", entry & ~1))
