@@ -35,8 +35,21 @@ SECTIONS
         . = ALIGN(64);
         /* RX/TX BD ring descriptors (Netc_Eth_Ip_Buffers.c) and the NTMP
          * command BD ring (Netc_Eth_CommandBDR, static in the *_PBcfg.c). */
-        *Netc_Eth_Ip_Buffers*(.data .data.* .bss .bss.* COMMON)
-        *Netc_Eth_Ip*PBcfg*(.data .data.* .bss .bss.* COMMON)
+        *Netc_Eth_Ip_Buffers*(.data .data.*)
+        *Netc_Eth_Ip*PBcfg*(.data .data.*)
+        /* The zero-initialised part, which includes the driver's state
+         * structure (Netc_Eth_0_StateStructure). NXP's startup zero table does
+         * not cover this section, so c/board_entry.c's main() clears
+         * __asi_netc_bss_start .. _end: left as the previous run wrote it (a
+         * RAM run, or a reset that re-enters the image), the driver's RX
+         * consumer index starts where the last run stopped while the NETC
+         * indices restart at 0, and the ring is offset from the first frame. */
+        . = ALIGN(16);
+        __asi_netc_bss_start = .;
+        *Netc_Eth_Ip_Buffers*(.bss .bss.* COMMON)
+        *Netc_Eth_Ip*PBcfg*(.bss .bss.* COMMON)
+        . = ALIGN(16);
+        __asi_netc_bss_end = .;
         . = ALIGN(64);
     } > int_sram_no_cacheable
 } INSERT BEFORE .sram_data;

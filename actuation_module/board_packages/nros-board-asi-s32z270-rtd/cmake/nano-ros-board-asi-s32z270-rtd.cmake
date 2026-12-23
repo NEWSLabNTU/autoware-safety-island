@@ -138,7 +138,7 @@ file(SHA256 "${_asi_pkg}/vendor_patched/eth_port.c.patch" _asi_eth_patch_sha)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${_asi_pkg}/vendor_patched/port.c.patch"
     "${_asi_pkg}/vendor_patched/eth_port.c.patch")
-set(_asi_stamp_text "${FREERTOS_PATH}|${LWIP_PATH}|${S32CT_GENERATED_DIR}|${_asi_port_patch_sha}|${_asi_eth_patch_sha}")
+set(_asi_stamp_text "stage-2|${FREERTOS_PATH}|${LWIP_PATH}|${S32CT_GENERATED_DIR}|${_asi_port_patch_sha}|${_asi_eth_patch_sha}")
 set(_asi_stamp "${_asi_stage}/.stamp")
 set(_asi_old_stamp "")
 if(EXISTS "${_asi_stamp}")
@@ -174,6 +174,11 @@ if(NOT _asi_old_stamp STREQUAL _asi_stamp_text)
          PATTERN "FreeRTOSConfig.h" EXCLUDE
          PATTERN "lwipopts.h" EXCLUDE
          PATTERN "lwippools.h" EXCLUDE)
+    # file(COPY) keeps the NXP files' own (old) times, so a re-staged header
+    # looked older than the objects built from the previous stage and nothing
+    # was rebuilt. Date every staged file now.
+    file(GLOB_RECURSE _asi_staged LIST_DIRECTORIES false "${_asi_stage}/*")
+    file(TOUCH ${_asi_staged})
     file(WRITE "${_asi_stamp}" "${_asi_stamp_text}")
 endif()
 set(_asi_s32ct_include "${_asi_stage}/s32ct-include")

@@ -220,6 +220,11 @@ int main(void) {
     extern uint8_t __asi_bss_int_sram_end[];
     memset(__asi_bss_int_sram_start, 0,
            (size_t)(__asi_bss_int_sram_end - __asi_bss_int_sram_start));
+    // ld/netc_bd_no_cacheable.ld: the NETC descriptors and driver state, also
+    // outside the zero table; a stale RX consumer index offsets the ring.
+    extern uint8_t __asi_netc_bss_start[];
+    extern uint8_t __asi_netc_bss_end[];
+    memset(__asi_netc_bss_start, 0, (size_t)(__asi_netc_bss_end - __asi_netc_bss_start));
 
     asi_s32z2_board_init();
     const uint32_t app_stack_words = NROS_APP_CONFIG.scheduling.app_stack_bytes / 4;

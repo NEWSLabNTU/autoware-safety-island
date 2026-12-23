@@ -387,3 +387,37 @@ flash until E6, which needs the user's go-ahead.
     each test needs a power cycle (unplug P1, or the slide switch by
     12V_IN). SW8 POR RESET and SW9 SOFT RESET were only tried with the old
     0x2 blob.
+- E7. Network stall under DDS discovery. Seen on the RAM-run island: a host
+  starting DDS discovery (`ros2 topic list` on domain 2) made the board deaf
+  (no ARP, ping dead) while the island ran on, at once or after a few
+  rounds. A stress script (repeated discovery, ping after each round) and an
+  opt-in register print (`ASI_S32Z2_NETC_DIAG`: SI0 ring indices, the
+  switch port's MAC counters, the discard counters; the probe cannot read
+  NETC) separated five causes, all fixed 2026-12-24:
+  - RX zero-copy: each frame stayed in one of the 16 NETC buffers until
+    lwIP freed it, and CycloneDDS's socket backlogs held all of them. Frames
+    are now copied into a pool pbuf (eth_port.c patch #9).
+  - Broadcast filtered: SI0's multicast hash filter was empty, so the ENETC
+    port discarded broadcasts (PRXDCRR0 SIFDR) and ARP requests never
+    arrived. `c/s32z2_netif.c` opens the filter (PSIMMHFR0/1 all ones).
+  - RX descriptors lost: with external RX buffers the driver consumes a
+    frame with an error or an unknown host reason without indicating it,
+    and never re-arms its descriptor; the ring ran dry. The poll thread now
+    re-arms one descriptor per consumed one, with the slot's own buffer
+    (patch #9). The driver's own release after reception cannot replace
+    this: for those frames it re-provides a stale or NULL pointer.
+  - TX queue race: `Eth_TxConfirmation` (poll thread) and
+    `Eth_43_NETC_SendFrame` (tcpip context, higher priority) edit the
+    driver's transmission queue without a lock; a send that preempted a
+    dequeue lost its entry, the driver kept the descriptor locked, and every
+    later send was refused as busy. Confirmation now runs under the same
+    `sys_arch_protect` as the send, and the in-flight pbufs are freed after
+    it (patch #10).
+  - Build: the staged NXP copies kept their original times, so a re-staged
+    header or patch did not rebuild its objects. Patch files are configure
+    dependencies and every staged file is re-dated. The NETC descriptors
+    and driver state (`ld/netc_bd_no_cacheable.ld`) are outside NXP's zero
+    table and are cleared in `main()`.
+  Result: 40 discovery rounds in a row, the island's topics seen each round,
+  ping 4/4; before, the board went deaf by round 1 to 19. Tested with EEE
+  off on the host adapter (it was ruled out as a cause along the way).
