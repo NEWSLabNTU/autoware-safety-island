@@ -25,9 +25,9 @@ version: 1
 nodes:
   controller:
     paths:
-      # ctrl_period = 0.03 s in system.launch.xml.
+      # The launch arg ctrl_period: 0.03 s by default, 0.25 s on the S32Z.
       on_timer:
-        trigger: { timer: { rate: 33.333Hz } }
+        trigger: { timer: { rate: 1 / $(var ctrl_period) s } }
         output: [control_cmd, approved_request, processing_time_lat, processing_time_lon]
     sub:
       steering_status:   { qos: { history: keep_last, depth: 1 } }

@@ -57,6 +57,19 @@
   <!-- Actuation profile: after (tuned, the default) | before (the CES 2026
        untuned baseline). Selects config/longitudinal/pid_profile_<p>.param.yaml. -->
   <arg name="actuation_param_profile" default="after"/>
+  <!-- Control period and MPC path resolution. The defaults are stock
+       Autoware's (ctrl_period 0.03 s; autoware_launch mpc.param.yaml:
+       traj_resample_dist 0.1 m, curvature smoothing 15 / 15 points).
+       launch/system.contract.yaml derives the control timer's rate from
+       ctrl_period. The S32Z image ([image.s32z2] in system.toml) binds a
+       0.25 s period and a 0.5 m / 3 / 3 path: at 800 MHz one MPC + PID
+       cycle takes 87-139 ms there, so a 30 ms timer overruns every cycle,
+       starves the input subscriptions, and supervision stops on stale
+       odometry (phase 16, E8). -->
+  <arg name="ctrl_period" default="0.03"/>
+  <arg name="traj_resample_dist" default="0.1"/>
+  <arg name="curvature_smoothing_num_traj" default="15"/>
+  <arg name="curvature_smoothing_num_ref_steer" default="15"/>
 
   <node pkg="controller_pkg" exec="controller" name="controller">
     <!-- Every other parameter's value, as upstream Autoware's param files
@@ -76,6 +89,10 @@
     <param name="wheel_base" value="$(var wheel_base)"/>
     <param name="max_pitch_rad" value="$(var max_pitch_rad)"/>
     <param name="min_pitch_rad" value="$(var min_pitch_rad)"/>
+    <param name="ctrl_period" value="$(var ctrl_period)"/>
+    <param name="traj_resample_dist" value="$(var traj_resample_dist)"/>
+    <param name="curvature_smoothing_num_traj" value="$(var curvature_smoothing_num_traj)"/>
+    <param name="curvature_smoothing_num_ref_steer" value="$(var curvature_smoothing_num_ref_steer)"/>
 
     <!-- I3 subscriptions (5) — from= MUST match node_identity.hpp exactly. -->
     <remap from="/vehicle/status/steering_status" to="/vehicle/status/steering_status"/>

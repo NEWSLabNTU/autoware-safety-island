@@ -76,8 +76,8 @@ group_tasks = { control = "control" }
 [tasks.control]
 class = "real_time"
 # No `spin_period`: nano-ros derives it from the control timer's rate in
-# launch/system.contract.yaml (33.333 Hz, the launch file's ctrl_period
-# 0.03 s). The period is the spin loop's idle park timeout and the bound of
+# launch/system.contract.yaml (1 / ctrl_period: 33.333 Hz at the launch
+# file's default 0.03 s, 4 Hz on the S32Z image). The period is the spin loop's idle park timeout and the bound of
 # the `release-jitter-runtime` rule; a 5 ms grid the task had no work on was
 # missed by 6-9 ms on QEMU's mps3-an536 on every boot.
 [tasks.control.freertos]
@@ -484,6 +484,17 @@ args  = { wheel_base = "3.005", max_pitch_rad = "0.2", min_pitch_rad = "-0.2" }
 [image.linux-carla.can]
 device = "vcan0"
 
+# The binding variant [image.s32z2] resolves (its control period and MPC
+# path), and the census's host image for it.
+[[model]]
+launch = "system.launch.xml"
+out    = "system_s32z2_model.yaml"
+args   = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
+
+[image.linux-s32z2]
+board = "linux"
+args  = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
+
 # Phase 16 -- NXP S32Z270 RTU0 (Cortex-R52) on FreeRTOS, the HARDWARE image:
 # the island's own board package asi-s32z270-rtd
 # (actuation_module/board_packages, reached through NROS_EXTRA_BOARD_PATH),
@@ -511,6 +522,13 @@ knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
 knobs.clock.epoch_failure = "unstamped"
 knobs.clock.board_resync_interval_ms = 2000
+# The control period and the MPC path, from stock Autoware's 0.03 s and
+# 0.1 m / 15 / 15 (launch/system.launch.xml). On the S32Z280-400EVB (R52 at
+# 800 MHz, caches on) one MPC + PID cycle took ~200 ms at 0.1 m and 87-139 ms
+# at 0.5 m; a timer that overruns fires back to back and starves the input
+# subscriptions, so supervision latched SI_STOP within 0.5 s. At 0.25 s the
+# board drove the planning-simulator route to its goal (phase 16, E8).
+args = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
 
 # The same controller on nano-ros's s32z270-freertos board: no NXP software
 # (the in-tree GCC/ARM_CRx_No_GIC port, weak fail-loud netif and tick stubs),

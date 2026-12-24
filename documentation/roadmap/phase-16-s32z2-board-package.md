@@ -449,11 +449,58 @@ flash until E6, which needs the user's go-ahead.
     here it is 1.46x: about 108 ms of the cycle does not depend on N, and
     PID's 15 ms does not either. The cost is in the work both controllers
     share before the solve (trajectory resampling, interpolation, nearest
-    point search), not in the QP. Next: profile that floor on the board.
-  - Closed loop: not yet. Every input reaches the board (its Cyclone reader
-    acknowledges each trajectory sample at 10 Hz), but with a cycle of
-    130-200 ms the one executor that runs the timer and the five
-    subscriptions takes the 10 Hz trajectory too rarely; it goes more than
-    1 s without one and the island latches SI_STOP (correctly). Raising the
-    network tasks above the control task, and lwIP's queues (pbuf pool 96,
-    mailboxes 96/64), changed nothing, so neither is committed.
+    point search), not in the QP.
+  - The floor, profiled (a temporary build reading the R52's PMU cycle
+    counter around each stage of Autoware's own profile points; not
+    committed). One cycle with a 152-point trajectory, N = 50:
+
+    | stage | 0.1 m resample | 0.5 m resample |
+    |---|---|---|
+    | `setReferenceTrajectory` (resample, smooth, curvature; every cycle) | 64.6 ms | 25 ms |
+    | velocity filter | 17.8 ms | 3.7 ms |
+    | `getData` (nearest point, errors) | 11.2 ms | 2.4 ms |
+    | reference resample at the horizon's times | 13.4 ms | 3.6 ms |
+    | prediction matrices | ~20 ms | ~22 ms |
+    | cost build 26.6 ms + QP solve 4.0 ms | 42 ms | 42 ms |
+    | lateral total | ~185 ms | ~115 ms |
+    | PID | 15.6 ms | 7-16 ms |
+
+    The QP is 4 ms. The path work scales with the trajectory's resampled
+    length, so the 0.5 m resample (and 3-point curvature smoothing, to keep
+    the same 1.5 m smoothing window) took the cycle from ~200 ms to
+    ~130 ms; the matrices and the dense cost build (~65 ms) depend on N
+    only.
+  - Why the loop stopped: a timer that overruns. Every cycle took longer
+    than the 30 ms period, so the executor found the timer due again as
+    soon as it returned and ran it back to back, and the odometry
+    subscription was not serviced in between; after 2-3 cycles (0.44-0.49
+    s) the island latched SI_STOP on stale odometry (correctly). Raising the
+    network tasks above the control task and lwIP's queues (pbuf pool 96,
+    mailboxes 96/64) changed nothing, so neither is committed. The cycle
+    has to fit in the period.
+  - The S32Z image's control period and path: `[image.s32z2]` binds the
+    launch args `ctrl_period = 0.25` (4 Hz) and `traj_resample_dist =
+    0.5`, `curvature_smoothing_num_traj = curvature_smoothing_num_ref_steer
+    = 3`; every other image keeps stock Autoware's 0.03 s and 0.1 m / 15 /
+    15. The contract derives the control timer's rate from `ctrl_period`
+    (`rate: 1 / $(var ctrl_period) s`; the generated entry's spin period is
+    250 ms). `ctrl_period` has a declaration default (0.03): the images
+    disagree on it, and nano-ros's metadata probe constructs the node with
+    disagreeing keys at their declaration defaults, where 0 s fails the
+    probe (nano-ros issue 2901); the census for the image is taken from
+    `[image.linux-s32z2]`.
+  - Closed loop: done (2026-12-24, RAM run). The planning-simulator
+    mission drove from rest to 1.9 m/s and arrived at the goal (route state
+    3) under the board's MPC + PID; no SI_STOP while driving. Over 120 s:
+
+    | | p50 | p99 | max |
+    |---|---|---|---|
+    | MPC (lateral) | 69 ms | 98 ms | 98 ms |
+    | PID | 7 ms | 16 ms | 22 ms |
+    | MPC + PID | 76 ms | 113 ms | 116 ms |
+    | control_cmd period | 250 ms | 286 ms | 345 ms |
+
+    `ros2 topic hz` on Autoware's side of the bridge: 4.000 Hz, 247-253 ms.
+  - Toward 30 ms (about 4x): skip `setReferenceTrajectory` when the
+    trajectory has not changed (no behaviour change; 6-25 ms most cycles),
+    exploit the structure of the cost build, or a shorter horizon.

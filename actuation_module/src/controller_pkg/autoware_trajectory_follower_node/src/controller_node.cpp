@@ -61,7 +61,13 @@ Controller::Controller(rclcpp::NodeHandle handle)
     log_info("Safety Island startup: build default (supervision_mode/trajectory_source unset)");
   }
 
-  const double ctrl_period = declare_parameter<double>("ctrl_period");  // TODO: Orignal autoware period is 0.03 30ms
+  // The control period: a launch arg images bind per board (0.03 s, stock
+  // Autoware's, by default; 0.25 s on the S32Z). The one parameter here with
+  // a declaration default: the images disagree on it, and nano-ros's
+  // metadata probe constructs the node with the keys its launch instances
+  // disagree on at their declaration defaults (nano-ros issue 2901), where a
+  // 0 s period would fail the probe. Every image still seeds it.
+  const double ctrl_period = declare_parameter<double>("ctrl_period", 0.03);
 
   // -------------------------------------------------------------------
   // Supervision configuration (vp_si_control_contract): mode, per-source
