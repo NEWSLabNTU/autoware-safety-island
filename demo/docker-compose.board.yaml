@@ -1,0 +1,16 @@
+# Board override, layered after docker-compose.yaml: Autoware's domain 1 on
+# lo, the Safety Island's domain 2 on the host interface cabled to the board
+# (SAFETY_ISLAND_DDS_INTERFACE). No visualizer. scripts/run-s32z2-demo.sh
+# uses it.
+services:
+  safety-island-autoware:
+    volumes:
+      - ./cyclonedds.board.xml:/autoware/cyclonedds.xml
+    environment:
+      SAFETY_ISLAND_DDS_INTERFACE: ${SAFETY_ISLAND_DDS_INTERFACE:?set it to the host interface cabled to the board}
+
+  safety-island-bridge:
+    volumes:
+      - ./cyclonedds.board.xml:/autoware/cyclonedds.xml
+    environment:
+      SAFETY_ISLAND_DDS_INTERFACE: ${SAFETY_ISLAND_DDS_INTERFACE:?set it to the host interface cabled to the board}

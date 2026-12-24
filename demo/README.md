@@ -22,6 +22,13 @@ cp cyclonedds-s32z2.xml cyclonedds.xml
 docker compose up -d
 ```
 
+For a board cabled straight to the host, `scripts/run-s32z2-demo.sh` does this without editing files: it layers `docker-compose.board.yaml`, which keeps Autoware's Domain 1 on `lo` and pins Domain 2 to the NIC you name, drives a mission, and measures the island's control timing on Domain 2 (`scripts/island-timing-probe.py`):
+
+```bash
+SAFETY_ISLAND_DDS_INTERFACE=enx00e04d696b9a scripts/run-s32z2-demo.sh   # the island already runs on the board
+scripts/run-s32z2-demo.sh --down
+```
+
 See `documentation/user_guide/s32z_board.rst` and `documentation/user_guide/freertos_s32z2.rst` for the board-side network setup.
 
 ## FreeRTOS POSIX Safety Island

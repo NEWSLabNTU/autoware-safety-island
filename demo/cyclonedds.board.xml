@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  DDS profile for the demo against a Safety Island board on a direct cable.
+
+  Domain 1 (Autoware) stays on lo, so Autoware's traffic never leaves the
+  machine. Domain 2 (Safety Island) is pinned to the host interface cabled to
+  the board, SAFETY_ISLAND_DDS_INTERFACE (for the S32Z280-400EVB: the NIC on
+  192.168.0.0/24, the board at 192.168.0.105). Only the domain bridge and
+  debug tools join domain 2. Selected by scripts/run-s32z2-demo.sh
+  (docker-compose.board.yaml mounts it into the containers).
+-->
+<CycloneDDS xmlns="https://cdds.io/config" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+  <Domain id="1">
+    <General>
+      <AllowMulticast>spdp</AllowMulticast>
+      <MaxMessageSize>1400B</MaxMessageSize>
+      <Interfaces>
+        <NetworkInterface autodetermine="false" name="lo" multicast="true" />
+      </Interfaces>
+    </General>
+    <Sizing>
+      <ReceiveBufferSize>16384B</ReceiveBufferSize>
+      <ReceiveBufferChunkSize>2048B</ReceiveBufferChunkSize>
+    </Sizing>
+    <Discovery>
+      <ParticipantIndex>none</ParticipantIndex>
+    </Discovery>
+  </Domain>
+  <Domain id="2">
+    <General>
+      <AllowMulticast>spdp</AllowMulticast>
+      <Interfaces>
+        <NetworkInterface autodetermine="false" name="${SAFETY_ISLAND_DDS_INTERFACE}" multicast="true" />
+      </Interfaces>
+    </General>
+    <Sizing>
+      <ReceiveBufferSize>16384B</ReceiveBufferSize>
+      <ReceiveBufferChunkSize>2048B</ReceiveBufferChunkSize>
+    </Sizing>
+    <Discovery>
+      <ParticipantIndex>none</ParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

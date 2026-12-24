@@ -421,3 +421,39 @@ flash until E6, which needs the user's go-ahead.
   Result: 40 discovery rounds in a row, the island's topics seen each round,
   ping 4/4; before, the board went deaf by round 1 to 19. Tested with EEE
   off on the host adapter (it was ruled out as a cause along the way).
+- E8. Closed loop with Autoware, and the control cycle on silicon
+  (2026-12-24, RAM run). `scripts/run-s32z2-demo.sh` starts Autoware 2.0.0's
+  planning simulator and the domain bridge (Autoware's domain 1 on lo, the
+  island's domain 2 on the board cable; `demo/docker-compose.board.yaml`),
+  drives a mission and runs `scripts/island-timing-probe.py` on domain 2,
+  which reads the solve times the island publishes on
+  `.../debug/processing_time_ms`.
+  - Stack overflow: the first trajectory crashed the board (console and
+    network silent, the core in Undefined mode with the PC in `ucHeap`).
+    The app task's stack had no free byte left of 64 KiB; the idle
+    controller peaks at 12.6 KiB, with Autoware traffic at 187 KiB.
+    `[image.s32z2]` now states `knobs.memory.app_stack_bytes = 262144`.
+  - Control cycle at 800 MHz (RTU0 core clock checked: CGM MUX_0 on
+    COREPLL_DFS0), solve times from the island itself:
+
+    | horizon N | period | MPC (lateral) p50 | PID p50 | samples |
+    |---|---|---|---|---|
+    | 50 | 30 ms | 161 ms | 15 ms | 2 |
+    | 50 | 250 ms | 165 ms (162-169) | 15 ms (15-22) | 15 |
+    | 15 | 100 ms | 113 ms | 16 ms | 5 |
+
+    Upstream's legacy S32Z lane reported the same order (~150-170 ms per
+    cycle, commit a76b63f). This answers the question phase 7 deferred to
+    silicon: the controller does not meet 30 ms on this core, and the
+    horizon is not the lever. On the FVP N=15 was ~5x cheaper than N=50;
+    here it is 1.46x: about 108 ms of the cycle does not depend on N, and
+    PID's 15 ms does not either. The cost is in the work both controllers
+    share before the solve (trajectory resampling, interpolation, nearest
+    point search), not in the QP. Next: profile that floor on the board.
+  - Closed loop: not yet. Every input reaches the board (its Cyclone reader
+    acknowledges each trajectory sample at 10 Hz), but with a cycle of
+    130-200 ms the one executor that runs the timer and the five
+    subscriptions takes the 10 Hz trajectory too rarely; it goes more than
+    1 s without one and the island latches SI_STOP (correctly). Raising the
+    network tasks above the control task, and lwIP's queues (pbuf pool 96,
+    mailboxes 96/64), changed nothing, so neither is committed.

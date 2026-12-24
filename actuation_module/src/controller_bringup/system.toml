@@ -500,6 +500,12 @@ profile   = "RelWithDebInfo"
 # subscription buffer drops the sample silently after Cyclone ACKed it
 # (nano-ros issue 0749).
 knobs.executor.subscription_buffer_bytes = 65536
+# The app task (executor + controller) stack: 256 KiB. The 64 KiB default
+# holds the idle controller (12.6 KiB peak) but not its first real
+# trajectory: on the S32Z280-400EVB, Autoware's ~13 KiB Trajectory took the
+# task past 64 KiB, the overflow landed in the heap below it, and the core
+# took an undefined-instruction trap with the PC in ucHeap (phase 16, E8).
+knobs.memory.app_stack_bytes = 262144
 # The wall clock: see the clock notes above [image.fvp].
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000
