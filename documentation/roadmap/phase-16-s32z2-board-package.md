@@ -504,3 +504,37 @@ flash until E6, which needs the user's go-ahead.
   - Toward 30 ms (about 4x): skip `setReferenceTrajectory` when the
     trajectory has not changed (no behaviour change; 6-25 ms most cycles),
     exploit the structure of the cost build, or a shorter horizon.
+- E9. Memory sizing on silicon (2026-12-24, RAM run). Peaks read over the
+  probe after the closed-loop mission (non-halting reads of heap_4's
+  `xMinimumEverFreeBytesRemaining`, newlib's `__malloc_max_sbrked_mem`,
+  and the app task's 0xa5 stack fill). nano-ros's own peak line prints
+  ~15 s after boot, before Autoware sends anything, so it reads the idle
+  controller (12.9 KiB stack, ~0.9-1.1 MB heap).
+  - Why the stack peaked at 187 KiB: Eigen puts a product's blocking
+    buffers on the stack up to `EIGEN_STACK_ALLOCATION_LIMIT`, 128 KiB by
+    default, and the MPC's N = 50 products reach it (the deepest frames
+    were `gebp_kernel` under `general_matrix_matrix_product`). The eigen
+    package now defines the limit as 16 KiB on `Eigen3::Eigen`, for every
+    target; larger buffers go to the heap. MPC p50 69 -> 71 ms.
+  - The executor arena: the trajectory subscription holds three buffers
+    of `subscription_buffer_bytes` (64 KiB). At 32 KiB (370 points; the
+    largest trajectory seen is 13.4 KiB, 152 points; the other images take
+    16 KiB) the arena is 199,132 B, of which nano-ros reports 90,752
+    claimed at first spin in SI mode. It stays derived: a VP-mode boot adds
+    the two VisionPilot subscriptions, which this run did not create.
+  - The heap knob had not reached the board's `ucHeap`: nano-ros puts
+    `NROS_FREERTOS_HEAP_KB` on `freertos_config`, which heap_4 compiled
+    with but `c/board_s32z2.c` did not, so a smaller heap would have been
+    a mismatch (heap_4 managing less than the array) and a larger one an
+    overrun. The board's objects now link `freertos_config`.
+
+    | | before | after | peak after a drive |
+    |---|---|---|---|
+    | app task stack | 256 KiB | 64 KiB | 25.9 KiB (was 187 KiB) |
+    | heap_4 (incl. the app stack) | 3 MiB | 2.25 MiB | 1.62 MB |
+    | newlib heap | 64 KiB | 16 KiB | 5.4 KiB |
+    | executor storage (arena + parameter store) | 402,792 B | 304,488 B | arena 90,752 of 199,132 B |
+    | image in RAM (`size -A` total) | 5.73 MB | 4.79 MB | |
+
+    Closed loop unchanged: the mission arrives, MPC + PID p50 79 ms,
+    max 116 ms, no SI_STOP while driving.

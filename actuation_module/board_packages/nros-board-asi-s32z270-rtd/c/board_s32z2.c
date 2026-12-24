@@ -299,8 +299,10 @@ int _open(const char *path, int flags, int mode) {
 // newlib's own malloc serves only what reaches it directly (libc internals,
 // stdio buffers): C++ allocation goes to the heap_4 pool (c/operator_new.cpp)
 // and nano-ros, Cyclone DDS and lwIP allocate through pvPortMalloc. NXP's
-// script leaves newlib a 4 KiB heap, so give it a static one.
-#define ASI_NEWLIB_HEAP_BYTES (64U * 1024U)
+// script leaves newlib a 4 KiB heap, so give it a static one: 16 KiB. On
+// the S32Z280-400EVB its high-water (__malloc_max_sbrked_mem) was 5,424 B
+// after a closed-loop drive (phase 16, E8); it was 64 KiB.
+#define ASI_NEWLIB_HEAP_BYTES (16U * 1024U)
 static uint8_t s_newlib_heap[ASI_NEWLIB_HEAP_BYTES] __attribute__((aligned(8)));
 
 void *_sbrk(intptr_t incr) {

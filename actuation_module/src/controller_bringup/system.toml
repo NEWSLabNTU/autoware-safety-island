@@ -135,7 +135,7 @@ priority = 9
 # memory.heap_bytes = 8 MiB (the nros allocator funnel, z_malloc and
 # __rust_alloc, holds Cyclone and the controller). It cannot be a default:
 # [image_defaults] reaches every image, and on the S32Z270 it would override
-# its board package's heap (2 MiB).
+# the heap [image.s32z2] sizes itself.
 
 [image_defaults]
 # No knobs.params.max_parameters: nano-ros derives the store from what the
@@ -507,16 +507,24 @@ args  = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_
 board     = "asi-s32z270-rtd"
 os_config = ["freertos/net-s32z2.toml"]
 profile   = "RelWithDebInfo"
-# 64 KiB. A real Autoware trajectory serialises to ~13 KiB, and an undersized
-# subscription buffer drops the sample silently after Cyclone ACKed it
-# (nano-ros issue 0749).
-knobs.executor.subscription_buffer_bytes = 65536
-# The app task (executor + controller) stack: 256 KiB. The 64 KiB default
-# holds the idle controller (12.6 KiB peak) but not its first real
-# trajectory: on the S32Z280-400EVB, Autoware's ~13 KiB Trajectory took the
-# task past 64 KiB, the overflow landed in the heap below it, and the core
-# took an undefined-instruction trap with the PC in ucHeap (phase 16, E8).
-knobs.memory.app_stack_bytes = 262144
+# Sizes measured on the S32Z280-400EVB driving the planning-simulator mission
+# (phase 16, E8: peaks after the drive, read over the probe).
+# 32 KiB, twice the 16 KiB the other images take. The largest trajectory
+# seen was 13.4 KiB (152 points); 32 KiB holds about 370. An undersized
+# subscription buffer drops the sample after Cyclone ACKed it (nano-ros
+# issue 0749). The trajectory subscription holds three buffers of this size
+# in the executor arena, so 64 KiB cost 96 KiB more.
+knobs.executor.subscription_buffer_bytes = 32768
+# The app task (executor + controller) stack: 64 KiB, peak 25.9 KiB. It was
+# 256 KiB while Eigen put the MPC's product buffers on the stack (peak
+# 187 KiB; a 64 KiB stack overflowed into the heap and the core trapped
+# with the PC in ucHeap). The eigen package now caps Eigen's stack
+# temporaries at 16 KiB (EIGEN_STACK_ALLOCATION_LIMIT).
+knobs.memory.app_stack_bytes = 65536
+# The heap_4 heap (C/C++ allocation, Cyclone DDS, nano-ros, and the app task
+# stack above): 2.25 MiB, down from the board's 3 MiB. Peak use 1.62 MB
+# (742 KB free) with the 64 KiB stack.
+knobs.memory.heap_bytes = 2359296
 # The wall clock: see the clock notes above [image.fvp].
 knobs.clock.source = "board"
 knobs.clock.fallback_settle_ms = 6000

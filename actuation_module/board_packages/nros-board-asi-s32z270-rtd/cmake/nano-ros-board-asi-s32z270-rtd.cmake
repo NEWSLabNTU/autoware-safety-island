@@ -299,6 +299,12 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
     "${_asi_pkg}/c/operator_new.cpp")
+# freertos_config carries the image's FreeRTOS settings, among them
+# NROS_FREERTOS_HEAP_KB from [image.<id>.knobs.memory] heap_bytes (nano-ros
+# adds it after this module runs; a link name resolves at generate time).
+# c/board_s32z2.c sizes ucHeap from configTOTAL_HEAP_SIZE, so without this
+# it took the FreeRTOSConfig.h default while heap_4 took the knob.
+target_link_libraries(asi_s32z2_bsp PRIVATE freertos_config)
 if(ASI_S32Z2_NETC_DIAG)
     target_compile_definitions(asi_s32z2_bsp PRIVATE ASI_S32Z2_NETC_DIAG=1)
 endif()
