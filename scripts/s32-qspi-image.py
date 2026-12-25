@@ -14,9 +14,9 @@ outside code RAM (DRAM at 0x31780000, the non-cacheable SRAM at 0x31800000),
 which the BootROM's single copy cannot place. This packer appends those
 segments to the code-RAM block, past the image's last code-RAM byte (its
 .bss included), and adds a short Thumb stub after them. The entry pointer is
-the stub: it ECC-initialises RTU0's data RAM banks (D0..D2, which nothing
-has touched since power-on; the S32 Debugger does the same before a JTAG
-load), copies each appended segment to its address, then jumps to the ELF
+the stub: as NXP's startup.s for an R52_0 QSPI boot, it enables the LLPP,
+disables R52_0's watchdog and ECC-initialises RTU0's data RAM banks (D0..D2,
+which nothing has touched since power-on), copies each appended segment to its address, then jumps to the ELF
 entry (Reset_Handler) in the state its mapping symbol says. Nothing in
 the image itself changes, so the flash-booted image is byte for byte the one
 loaded over JTAG.
@@ -96,36 +96,49 @@ STUB_S = r"""
     .arch armv8-r
     .thumb
     .global _start
-    .arm
+    @ The BootROM releases R52_0 at the entry pointer in Thumb state (HYP
+    @ mode, CPSR.T set: read back over JTAG from a core parked by an A32
+    @ entry word), so the stub is Thumb from its first instruction.
 _start:
-    @ The BootROM starts R52_0 at the entry pointer in A32 state, as at a
-    @ vector table's reset entry (NXP: the entry pointer is the VTABLE
-    @ address), so the first two instructions are A32 and switch to Thumb.
-    add     r12, pc, #1         @ pc reads as this instruction + 8
-    bx      r12
-    .thumb
-    @ ECC-initialise RTU0's data RAM banks first: nothing has written them
-    @ since power-on (the BootROM fills code RAM only), and the S32 Debugger
-    @ runs this same sequence (s32z2e2_init_sequence.py, _rtu_sram_init) on
-    @ every bank before a JTAG load. Per bank: RAMMAXA, clear RAMSR.IDONE,
-    @ RAMIAS 0, RAMIAE 0xFFFF, RAMCR.INITREQ, then wait for IDONE.
+    @ What NXP's startup.s does for a QSPI boot with boot target R52_0
+    @ (NXP Community, "Guidance for IVT Flash Image Creation for R52_0_0
+    @ Core", startup.patch), before any RTU0 data RAM access: enable the
+    @ LLPP (IMP_PERIPHREGIONR.ENABLEEL2/EL10), disable R52_0's watchdog
+    @ (RTU0.SWT_0: unlock keys in SR, then CR), then ECC-initialise data RAM
+    @ banks D0..D2 through their SRAM controllers: RAMIAE (+8) and RAMIAS
+    @ (+4) take the bank's end and start addresses, RAMCR (+0) 0x101 starts
+    @ it; wait for RAMSR.IDONE (+0xC bit 0) on all three. (The S32 Debugger's
+    @ JTAG sequence, with RAMMAXA and offset limits, hung the chip when the
+    @ R52 ran it at power-on.)
+    mrc     p15, 0, r0, c15, c0, 0
+    orr     r0, r0, #3
+    mcr     p15, 0, r0, c15, c0, 0
+    isb
+    ldr     r0, =0x76000010     @ RTU0.SWT_0.SR
+    movw    r1, #0xC520
+    str     r1, [r0]
+    movw    r1, #0xD928
+    str     r1, [r0]
+    ldr     r0, =0x76000000     @ RTU0.SWT_0.CR
+    ldr     r1, =0xFF000040
+    str     r1, [r0]
     adr     r5, srams
 4:  ldr     r0, [r5], #4        @ SRAM controller base, 0 ends the list
-    cbz     r0, 6f
-    ldr     r1, [r5], #4        @ its RAMMAXA value
-    str     r1, [r0, #0x40]
-    movs    r2, #1
-    str     r2, [r0, #0xC]
-    movs    r2, #0
-    str     r2, [r0, #4]
-    movw    r2, #0xFFFF
+    cbz     r0, 5f
+    ldr     r1, [r5], #4        @ bank start
+    ldr     r2, [r5], #4        @ bank end
     str     r2, [r0, #8]
-    movs    r2, #1
+    str     r1, [r0, #4]
+    movw    r2, #0x101
     str     r2, [r0]
-5:  ldr     r2, [r0, #0xC]
-    lsls    r2, r2, #31
-    beq     5b
     b       4b
+5:  adr     r5, srams
+7:  ldr     r0, [r5], #12
+    cbz     r0, 6f
+8:  ldr     r2, [r0, #0xC]
+    lsls    r2, r2, #31
+    beq     8b
+    b       7b
 6:  dsb     sy
     adr     r0, table
 1:  ldr     r1, [r0], #4        @ source (in code RAM), 0 ends the table
@@ -142,15 +155,29 @@ _start:
     ldr     r0, entry
     bx      r0
     .balign 4
-srams:                          @ RTU0_SRAMCTL_D0..D2 and their RAMMAXA
-    .word   0x761D0000, 0x317BFFFF
-    .word   0x761E0000, 0x317FFFFF
-    .word   0x761F0000, 0x3187FFFF
+srams:                          @ RTU0_SRAMCTL_D0..D2, bank start, bank end
+    .word   0x761D0000, 0x31780000, 0x317BFFFF
+    .word   0x761E0000, 0x317C0000, 0x317FFFFF
+    .word   0x761F0000, 0x31800000, 0x3187FFFF
     .word   0
+    .ltorg
 entry:
     .word   0
 table:
 """
+
+
+def thumb_bw(at, target):
+    """Thumb-2 B.W (encoding T4) at `at` to `target`, as two halfwords."""
+    off = target - (at + 4)
+    if off % 2 or not -(1 << 24) <= off < (1 << 24):
+        sys.exit("B.W from 0x%x cannot reach 0x%x" % (at, target))
+    off &= (1 << 25) - 1
+    sign = off >> 24
+    i1, i2 = (off >> 23) & 1, (off >> 22) & 1
+    j1, j2 = (~(i1 ^ sign)) & 1, (~(i2 ^ sign)) & 1
+    return (0xF000 | sign << 10 | (off >> 12) & 0x3FF,
+            0x9000 | j1 << 13 | j2 << 11 | (off >> 1) & 0x7FF)
 
 
 def assemble_stub(as_bin, entry_target, copies):
@@ -201,16 +228,16 @@ def main():
         img += blob
         img += b"\0" * ((-len(img)) % 0x100)
 
-    # The BootROM starts R52_0 at the RAM start pointer, in A32 state, as at
-    # a vector table (NXP: the entry pointer must be the VTABLE address; a
-    # pointer elsewhere in code RAM does not start the core). The image's
-    # first word becomes an A32 branch to the stub, and the stub's last copy
-    # puts the original word back before it jumps to the ELF entry.
+    # The BootROM starts R52_0 at the RAM start pointer, in Thumb state
+    # (NXP: the entry pointer must be the VTABLE address; a pointer elsewhere
+    # in code RAM does not start the core). The image's first word becomes a
+    # Thumb B.W to the stub, and the stub's last copy puts the original word
+    # back before it jumps to the ELF entry.
     copies.append((base + len(img), base, 4))
     img += img[0:4]
 
     stub_addr = base + len(img)
-    struct.pack_into("<I", img, 0, 0xEA000000 | (((stub_addr - (base + 8)) >> 2) & 0xFFFFFF))
+    struct.pack_into("<HH", img, 0, *thumb_bw(base, stub_addr))
     target = entry | 1 if thumb else entry & ~1
     img += assemble_stub(a.as_bin, target, copies)
     img += b"\0" * ((-len(img)) % 64)

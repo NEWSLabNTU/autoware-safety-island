@@ -340,9 +340,10 @@ flash until E6, which needs the user's go-ahead.
   NXP's and the island's code create with plain `xTaskCreate`. Checked
   2026-12-21 by a RAM run over JTAG: console, NETC up, SNTP, 14 tasks, ping,
   and the island's topics seen from the host on domain 2; no lwIP assert.
-- E6. Boot from flash (QSPI). User go-ahead 2026-12-19. Flash programmed and
-  verified; the BootROM's flash path proven on 2026-12-23 (NXP's own blob);
-  the island blob with the corrected boot target not yet power-cycled.
+- E6. Boot from flash (QSPI). User go-ahead 2026-12-19. Done 2026-12-25:
+  after a 12 V power cycle, with no debugger attached, the island booted
+  from QSPI0 (NETC up at 192.168.0.105, "Actuation Safety Island is Live",
+  ping answered).
   - Flash: QSPI0 HyperFlash S26HS512, 64 MiB, 256 KiB sectors. Before the
     first write the whole part was read back over JTAG and kept outside the
     repository (/mnt/mx500/aeon/s32z-qspi-backup/qspi0-orig-64M.bin, sha256
@@ -357,10 +358,14 @@ flash until E6, which needs the user's go-ahead.
     boot configuration word 0x1 (boot target R52_0), application boot image
     header at 0x1000, code at 0x1040, which the BootROM copies to RTU0 code
     RAM (0x32100000 to 0x327FFFFF, at most 7 MiB). The entry pointer is the
-    RAM start, where the R52 starts in A32 state as at a vector table: the
-    image's first word is replaced by an A32 branch to a stub past the
-    image. The stub ECC-initialises RTU0's data RAM banks D0..D2 (the
-    sequence the S32 Debugger runs before a JTAG load), copies the island's
+    RAM start, where the BootROM releases R52_0 in Thumb state (HYP mode):
+    the image's first word is replaced by a Thumb B.W to a stub past the
+    image. The stub, as NXP's startup.s for an R52_0 QSPI boot (NXP
+    Community, "Guidance for IVT Flash Image Creation for R52_0_0 Core"),
+    enables the LLPP, disables R52_0's watchdog (RTU0.SWT_0) and
+    ECC-initialises RTU0's data RAM banks D0..D2 through their SRAM
+    controllers (RAMIAS/RAMIAE the bank's start and end, RAMCR 0x101, wait
+    for RAMSR.IDONE), then copies the island's
     DRAM (0x31780000) and non-cacheable SRAM (0x31800000) initialised data
     into place, restores the first word and branches to Reset_Handler. The
     running image is unchanged from the JTAG one.
@@ -387,6 +392,19 @@ flash until E6, which needs the user's go-ahead.
     each test needs a power cycle (unplug P1, or the slide switch by
     12V_IN). SW8 POR RESET and SW9 SOFT RESET were only tried with the old
     0x2 blob.
+  - 2026-12-24/25: with boot configuration 0x1 the chip looked hung after a
+    power cycle (no console; a plain JTAG attach gave "CCS: Bus error").
+    The attach only lacked the S32 Debugger's debug enable: with its
+    `_enable_debug` step (no reset) the SoC read back fine. RTU0 was
+    clocked, R52_0 out of reset with MC_ME_PRTN1_CORE0_ADDR 0x32100000,
+    the image copied, and none of the stub's writes done. Halting R52_0
+    showed PC 0x32100004, CPSR 0x1FA (HYP, T set): the core starts in
+    Thumb, read the A32 branch as `movs r0, #0xbf` and fell into the RTD
+    startup's `_core_loop` at 0x32100000. With a Thumb B.W entry the
+    island boots. (The S32 Debugger's own D0..D2 init sequence, with
+    RAMMAXA and offset limits, was swapped for NXP's startup.s one at the
+    same time.) NXP Community reports R52 flash boots on the EVB that start
+    only on some power-ons; pressing reset helped there.
 - E7. Network stall under DDS discovery. Seen on the RAM-run island: a host
   starting DDS discovery (`ros2 topic list` on domain 2) made the board deaf
   (no ARP, ping dead) while the island ran on, at once or after a few
