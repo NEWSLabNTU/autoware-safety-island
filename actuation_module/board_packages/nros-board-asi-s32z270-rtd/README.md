@@ -32,6 +32,27 @@ code and our diffs to two NXP files (`vendor_patched/`). How to get the
 software: `documentation/roadmap/phase-16-s32z2-board-package.md`, "Getting
 the NXP software".
 
+## Flash, monitor and run
+
+The descriptor states how the nros CLI reaches the board (RFC-0118 D4):
+`[board.flash]` is nano-ros's `s32z-jtag-load` command template, which
+loads the image into RTU0 code RAM over JTAG through the NXP S32 Debug Probe
+and starts it (nothing is written to QSPI), and `[board.console]` is the
+FT232R serial console (0403:6001, 115200). From `actuation_module/`, with
+the ROS 2 Humble + Autoware environment sourced and
+`NROS_EXTRA_BOARD_PATH=$PWD/board_packages` (build.sh sets it):
+
+```sh
+export S32DEBUGGER_DIR=<S32DS>/S32DS/tools/S32Debugger/Debugger
+export S32_GDB=<S32DS>/S32DS/tools/gdb-arm/arm32-eabi/bin/arm-none-eabi-gdb-py
+nros flash s32z2 --probe <probe-ip> --monitor --expect "Actuation Safety Island is Live"
+nros monitor s32z2
+```
+
+`nros run s32z2` refuses, as for every silicon board: `nros flash
+--monitor` is the run. To boot from QSPI without a debugger, pack and write
+the image with `scripts/s32-qspi-image.py` and `scripts/s32-qspi.sh`.
+
 ## Layout
 
 | path | what |

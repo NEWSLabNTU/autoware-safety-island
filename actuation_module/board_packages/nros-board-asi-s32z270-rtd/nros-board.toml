@@ -42,10 +42,23 @@ CFLAGS_armv8r_none_eabihf = "-mcpu=cortex-r52 -mfpu=neon-fp-armv8 -mfloat-abi=ha
 [board.memory]
 ram = 7340032
 
-# The console is LINFLEXD9 on the kit's FT232 (115200 8N1, /dev/ttyUSB0 on
-# the bench host).
+# Real silicon, no emulator twin: `nros flash <image>` loads the image into
+# RTU0 code RAM over JTAG through the NXP S32 Debug Probe and starts it
+# (nano-ros's scripts/runners/s32z-jtag-load, as its in-tree
+# s32z270-freertos-rtd board does); nothing is written to QSPI. The probe's
+# IP comes from `--probe` or the bench file; NXP's tools from the user's S32
+# Design Studio (S32DEBUGGER_DIR, S32_GDB). `nros run` refuses a silicon
+# board by design: `nros flash --monitor` is the run. A flash boot from QSPI
+# is scripts/s32-qspi-image.py + scripts/s32-qspi.sh.
+[board.flash]
+command = "{tool:s32z-jtag-load} {elf} {probe}"
+
+# The console is LINFLEXD9 on the daughtercard's FTDI FT232R USB-UART
+# (115200 8N1), USB id 0403:6001 as measured on the bench.
 [board.console]
 kind = "serial"
+usb = "0403:6001"
+baud = 115200
 
 [board.capabilities]
 heap = true
