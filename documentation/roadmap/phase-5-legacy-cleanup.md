@@ -203,14 +203,16 @@ actually in, because two of the four had drifted.
       variant here turns out to be describing the BOARD rather than this
       application.
 
-- [ ] **`build.sh` still hardcodes the target list.** `build.sh:36` —
-      `ZEPHYR_TARGET_LIST=("fvp_baser_aemv8r_smp" "s32z270dc2_rtu0_r52@D")` —
-      and the per-variant conf/overlay layering below it keys on the HWMv2
-      basename derived from that string. nano-ros 215.H.4 wanted this driven by
-      the board crate instead. Real, small, and ASI's own: the board crate can
-      name its Zephyr BOARD id, so the list becomes a lookup rather than a
-      literal. Nothing depends on it today; the two-target list is correct as
-      written and the cost is that a third target means editing a shell array.
+- [x] **`build.sh` still hardcodes the target list.** Done 2026-12-25. The
+      literal `ZEPHYR_TARGET_LIST` had also gone stale: its pre-HWMv2 ids
+      (`s32z270dc2_rtu0_r52@D`) were not what nano-ros builds
+      (`s32z2xxdc2@D/s32z270/rtu0`), and since the move to `nros build`
+      `-t` only picks the platform. `-t` is now looked up: each zephyr-*
+      platform's base image in `controller_bringup/system.toml` names its
+      nano-ros board, and that board's `nros-board.toml` `[board.zephyr]
+      west_board` is the valid `-t`. The old ids stay as aliases. A third
+      Zephyr target is one `ZEPHYR_PLATFORM_IMAGES` entry (its platform's
+      image), not a board string.
 
 - Dropped from the inherited plan, because they name files that exist on
   neither branch: `fvp/NOTES.md` cross-references (215.H.6) and

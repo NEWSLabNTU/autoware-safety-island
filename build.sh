@@ -33,8 +33,15 @@ TRACE_ENABLED=0
 TRACE_STATS_ENABLED=0
 TRACE_RING_ENABLED=0
 RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-s32z2" "freertos-s32z2-linkonly" "freertos-an536")
-ZEPHYR_TARGET_LIST=("fvp_baser_aemv8r_smp" "s32z270dc2_rtu0_r52@D")
-ZEPHYR_TARGET=${ZEPHYR_TARGET_LIST[0]} # Default target is fvp_baser_aemv8r_smp
+# -t names a Zephyr board; which one each platform builds is not listed here
+# but looked up (zephyr_west_board): the platform's base image in
+# controller_bringup/system.toml names its nano-ros board, and that board's
+# nros-board.toml names the west board. ZEPHYR_TARGET_ALIASES keeps the
+# pre-HWMv2 ids older docs and scripts pass.
+ZEPHYR_PLATFORM_IMAGES=("zephyr-fvp:fvp" "zephyr-s32z:s32z")
+ZEPHYR_TARGET_ALIASES=("fvp_baser_aemv8r_smp:zephyr-fvp" "s32z270dc2_rtu0_r52@D:zephyr-s32z")
+ZEPHYR_TARGET=""
+ZEPHYR_TARGET_PLATFORM=""
 ZEPHYR_TARGET_SET=0
 
 function usage() {
@@ -43,8 +50,8 @@ function usage() {
   echo -e "${GREEN}    --platform         ${NC}Runtime target: ${RUNTIME_TARGET_LIST[*]}."
   echo -e "${GREEN}                         default: zephyr-fvp.${NC}"
   echo -e "${GREEN}    --network          ${NC}Network profile: default, tap. tap is valid for zephyr-fvp."
-  echo -e "${GREEN}    -t                 ${NC}Zephyr target board: ${ZEPHYR_TARGET_LIST[*]}"
-  echo -e "${GREEN}                         default: ${ZEPHYR_TARGET_LIST[0]}.${NC}"
+  echo -e "${GREEN}    -t                 ${NC}Zephyr west board; picks the zephyr-* platform that builds it."
+  echo -e "${GREEN}                         ${NC}$(zephyr_target_help)"
   echo -e "${GREEN}    -d                 ${NC}Build directory. Default: ${BUILD_DIR}."
   echo -e "${GREEN}    --trace-stats      ${NC}Thread runtime scheduling statistics only (no CTF)."
   echo -e "${GREEN}    --trace-ring       ${NC}CTF into an overwrite-oldest RAM ring (flight recorder)."
@@ -94,16 +101,55 @@ function require_arg() {
   fi
 }
 
+# The west board a zephyr-* platform builds: its base image's `board` in
+# controller_bringup/system.toml, then that board's [board.zephyr] west_board
+# in the nano-ros board crates or the island's board packages.
+function zephyr_west_board() {
+  local image="$1" board toml
+  board="$(awk -v img="[image.${image}]" '
+    $0 == img { in_img = 1; next }
+    /^\[/ { in_img = 0 }
+    in_img && $1 == "board" { gsub(/"/, "", $3); print $3; exit }
+  ' "${ROOT_DIR}/actuation_module/src/controller_bringup/system.toml")"
+  [ -n "${board}" ] || return 1
+  toml="$(grep -rlE --include=nros-board.toml "^names *= *\[[^]]*\"${board}\"" \
+    "${ROOT_DIR}/modules/nros/packages/boards" "${ROOT_DIR}/actuation_module/board_packages" 2>/dev/null | head -1)"
+  [ -n "${toml}" ] || return 1
+  awk '
+    /^\[board\.zephyr\]/ { in_z = 1; next }
+    /^\[/ { in_z = 0 }
+    in_z && $1 == "west_board" { gsub(/"/, "", $3); print $3; exit }
+  ' "${toml}"
+}
+
+function zephyr_target_help() {
+  local entry platform west
+  for entry in "${ZEPHYR_PLATFORM_IMAGES[@]}"; do
+    platform="${entry%%:*}"
+    west="$(zephyr_west_board "${entry#*:}" || true)"
+    printf '%s -> %s; ' "${west:-?}" "${platform}"
+  done
+  printf 'also %s.' "${ZEPHYR_TARGET_ALIASES[*]%%:*}"
+}
+
 function validate_zephyr_target() {
-  local target="$1"
-  for t in "${ZEPHYR_TARGET_LIST[@]}"; do
-    if [ "${t}" = "${target}" ]; then
+  local target="$1" entry west
+  for entry in "${ZEPHYR_PLATFORM_IMAGES[@]}"; do
+    west="$(zephyr_west_board "${entry#*:}" || true)"
+    if [ -n "${west}" ] && [ "${west}" = "${target}" ]; then
+      ZEPHYR_TARGET_PLATFORM="${entry%%:*}"
+      return 0
+    fi
+  done
+  for entry in "${ZEPHYR_TARGET_ALIASES[@]}"; do
+    if [ "${entry%:*}" = "${target}" ]; then
+      ZEPHYR_TARGET_PLATFORM="${entry##*:}"
       return 0
     fi
   done
 
   echo -e "${RED}Invalid Zephyr target: ${target}${NC}\n" 1>&2
-  echo -e "${YELLOW}Valid targets: ${ZEPHYR_TARGET_LIST[*]}${NC}" 1>&2
+  echo -e "${YELLOW}Valid targets: $(zephyr_target_help)${NC}" 1>&2
   exit 1
 }
 
@@ -195,30 +241,24 @@ function parse_args() {
 
 function normalize_platform() {
   if [ "${BUILD_PLATFORM_SET}" = "0" ] && [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
-    if [ "${ZEPHYR_TARGET}" = "fvp_baser_aemv8r_smp" ]; then
-      BUILD_PLATFORM="zephyr-fvp"
-    elif [ "${ZEPHYR_TARGET}" = "s32z270dc2_rtu0_r52@D" ]; then
-      BUILD_PLATFORM="zephyr-s32z"
-    fi
+    BUILD_PLATFORM="${ZEPHYR_TARGET_PLATFORM}"
   fi
 
   case "${BUILD_PLATFORM}" in
     zephyr-fvp)
-      if [ "${ZEPHYR_TARGET_SET}" = "1" ] && [ "${ZEPHYR_TARGET}" != "fvp_baser_aemv8r_smp" ]; then
+      if [ "${ZEPHYR_TARGET_SET}" = "1" ] && [ "${ZEPHYR_TARGET_PLATFORM}" != "zephyr-fvp" ]; then
         echo -e "${RED}--platform zephyr-fvp conflicts with -t ${ZEPHYR_TARGET}${NC}" 1>&2
         exit 1
       fi
-      ZEPHYR_TARGET="fvp_baser_aemv8r_smp"
       if [ "${BUILD_DIR_SET}" = "0" ]; then
         BUILD_DIR="build/zephyr-fvp"
       fi
       ;;
     zephyr-s32z)
-      if [ "${ZEPHYR_TARGET_SET}" = "1" ] && [ "${ZEPHYR_TARGET}" != "s32z270dc2_rtu0_r52@D" ]; then
+      if [ "${ZEPHYR_TARGET_SET}" = "1" ] && [ "${ZEPHYR_TARGET_PLATFORM}" != "zephyr-s32z" ]; then
         echo -e "${RED}--platform zephyr-s32z conflicts with -t ${ZEPHYR_TARGET}${NC}" 1>&2
         exit 1
       fi
-      ZEPHYR_TARGET="s32z270dc2_rtu0_r52@D"
       if [ "${BUILD_DIR_SET}" = "0" ]; then
         BUILD_DIR="build/zephyr-s32z"
       fi
