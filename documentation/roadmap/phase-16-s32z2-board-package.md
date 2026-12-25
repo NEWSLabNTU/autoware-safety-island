@@ -101,7 +101,7 @@ actuation_module/board_packages/nros-board-asi-s32z270-rtd/
                       s32z2_netif.c   strong nros_board_register_netif (NETC)
                       ethif_shim.c    EthIf callbacks -> eth_port.c
                       cp15_arm.S      ARM-mode CP15/GIC helpers, IRQ/undef vectors
-                      operator_new.cpp  C++ allocation on the heap_4 pool
+                      operator_new.cpp  all allocation -> nros_platform_alloc
   ld/                 INSERT fragments for NXP's RAM linker script
   vendor_patched/     port.c.patch, eth_port.c.patch (our diffs only)
   docs/legacy-lane-bringup.md   the legacy lane's bench notes (wiring, debugger)
@@ -538,3 +538,23 @@ flash until E6, which needs the user's go-ahead.
 
     Closed loop unchanged: the mission arrives, MPC + PID p50 79 ms,
     max 116 ms, no SI_STOP while driving.
+- E10. One heap behind nano-ros's funnel (2026-12-25, RAM run). C++
+  `new`/`delete`, the C malloc family and newlib's reentrant `_malloc_r`
+  family (stdio buffers, float formatting, reent cleanup, which bypass
+  `malloc`) now all call `nros_platform_alloc` / `nros_platform_dealloc`,
+  the funnel nano-ros, Cyclone DDS and lwIP already use. libc's allocator
+  objects drop out of the link; `_sbrk` refuses and is garbage-collected
+  (nothing references it), and the 16 KiB newlib heap is gone:
+  `.bss_int_sram` 346 -> 330 KB. Whatever allocator nano-ros puts behind
+  the FreeRTOS funnel now serves the whole image.
+  - Measured: heap_4 high-water 1,637,392 B of 2,359,296 (was 1,616,928
+    plus newlib's 5,424 on its own heap); app stack 26.0 KiB. A/B on the
+    same day, same sim: MPC p50 77 ms (funnel) vs 81 ms (before), both
+    ARRIVED; the difference is run-to-run noise.
+  - Real-time property: the funnel is O(1) TLSF (rlsf) on Zephyr and
+    bare metal but heap_4 (first-fit, O(free blocks), scheduler suspended)
+    on FreeRTOS: nano-ros-project/nano-ros#7706. Fragmentation stays
+    unbounded with ROS 2-ported packages mixing 8 B to 285 KiB blocks in
+    one arena: #7707 (per-size-class arenas). Allocating only at start-up
+    is not a general rule for ported packages; it remains an opt-in check
+    for chosen callbacks.

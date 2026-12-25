@@ -296,24 +296,18 @@ int _open(const char *path, int flags, int mode) {
     return -1;
 }
 
-// newlib's own malloc serves only what reaches it directly (libc internals,
-// stdio buffers): C++ allocation goes to the heap_4 pool (c/operator_new.cpp)
-// and nano-ros, Cyclone DDS and lwIP allocate through pvPortMalloc. NXP's
-// script leaves newlib a 4 KiB heap, so give it a static one: 16 KiB. On
-// the S32Z280-400EVB its high-water (__malloc_max_sbrked_mem) was 5,424 B
-// after a closed-loop drive (phase 16, E8); it was 64 KiB.
-#define ASI_NEWLIB_HEAP_BYTES (16U * 1024U)
-static uint8_t s_newlib_heap[ASI_NEWLIB_HEAP_BYTES] __attribute__((aligned(8)));
-
+// No newlib heap. Every allocation, newlib's own _malloc_r family included,
+// goes through nano-ros's funnel (c/operator_new.cpp), so libc's allocator is
+// not linked and nothing should ask for program break. _sbrk is kept, and
+// refuses, so a libc object that still reaches it fails its allocation (and
+// says so through errno) instead of silently growing a second heap. Before
+// this, a 16 KiB static heap served newlib's internals (stdio buffers, float
+// formatting): 5,424 B high-water on the S32Z280-400EVB after a closed-loop
+// drive.
 void *_sbrk(intptr_t incr) {
-    static size_t used;
-    if (incr < 0 || used + (size_t)incr > sizeof(s_newlib_heap)) {
-        errno = ENOMEM;
-        return (void *)-1;
-    }
-    void *prev = &s_newlib_heap[used];
-    used += (size_t)incr;
-    return prev;
+    (void)incr;
+    errno = ENOMEM;
+    return (void *)-1;
 }
 
 /* ---- FreeRTOS ---------------------------------------------------------------- */

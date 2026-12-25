@@ -10,8 +10,7 @@
  * EXECUTOR_BACKING, ~400 KiB each), so the controller does not fit. This
  * output section claims the .bss of nano-ros's Rust library and of the
  * generated entry before .sram_data's greedy *(.bss*) can (INSERT BEFORE
- * .sram_data puts this statement first in the script), and the board's own
- * buffers (the newlib heap).
+ * .sram_data puts this statement first in the script).
  *
  * Zeroing. NXP's startup zeroes only the regions in its count-prefixed
  * .zero_table, which an object cannot extend. This section is therefore
@@ -30,7 +29,6 @@ SECTIONS
         *libnros_cpp.a:*(.bss .bss.* COMMON)
         *libnros_c.a:*(.bss .bss.* COMMON)
         *_nros_main_generated.cpp.obj(.bss .bss.* COMMON)
-        *board_s32z2.c.obj(.bss.s_newlib_heap)
         . = ALIGN(16);
         __asi_bss_int_sram_end = .;
     } > int_sram

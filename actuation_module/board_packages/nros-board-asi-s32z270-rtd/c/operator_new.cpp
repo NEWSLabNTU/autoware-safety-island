@@ -1,34 +1,39 @@
 // Copyright (c) 2026, Arm Limited and contributors.
 // SPDX-License-Identifier: Apache-2.0
 //
-// Route C++ dynamic allocation to the FreeRTOS heap_4 pool (pvPortMalloc),
-// NOT newlib's malloc.
+// Route every allocation the image makes outside nano-ros -- C++ new/delete,
+// the C malloc family, and newlib's own reentrant _malloc_r family -- through
+// nano-ros's platform allocation funnel, nros_platform_alloc /
+// nros_platform_dealloc. nano-ros, Cyclone DDS and lwIP already allocate there,
+// so the image has ONE heap behind ONE funnel, and whatever allocator the
+// FreeRTOS platform puts behind the funnel (heap_4's pvPortMalloc today; a
+// constant-time TLSF backend is tracked upstream) serves all of it.
 //
 // arm-none-eabi libstdc++'s default operator new calls newlib malloc, which is
-// backed by _sbrk + the tiny 16 KiB newlib_heap in newlib_stubs.c. The Autoware
-// controller allocates far more than that during construction (e.g.
-// TrajectoryMsg reserves a ~22 KiB std::vector<TrajectoryPoint>), so the default
-// operator new threw std::bad_alloc -> std::terminate -> abort while the 3 MiB
-// ucHeap sat unused. Overriding the global operator new/delete here points all
-// C++ allocation at the same heap_4 pool CycloneDDS already uses, so there is a
-// single 3 MiB heap instead of two. heap_4's pvPortMalloc is task-safe (it
-// suspends the scheduler / takes a critical section internally).
+// backed by _sbrk. The Autoware controller allocates far more than newlib's
+// small heap during construction (e.g. TrajectoryMsg reserves a ~22 KiB
+// std::vector<TrajectoryPoint>), so the default operator new threw
+// std::bad_alloc -> std::terminate -> abort while the FreeRTOS heap sat unused.
+// The funnel is task-safe (heap_4 suspends the scheduler internally); like
+// pvPortMalloc, it must not be called from an ISR.
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <new>
 
-#include "FreeRTOS.h"
+// nano-ros platform funnel (nros-platform-freertos/src/platform.c).
+extern "C" void *nros_platform_alloc(std::size_t size);
+extern "C" void nros_platform_dealloc(void *ptr);
 
 // ---- Over-aligned allocation support (C++17) ----
-// pvPortMalloc only guarantees portBYTE_ALIGNMENT (8 bytes), but C++17
+// The funnel only guarantees portBYTE_ALIGNMENT (8 bytes), but C++17
 // over-aligned types — e.g. Eigen objects declared with
 // EIGEN_MAKE_ALIGNED_OPERATOR_NEW — route through the align_val_t operator new
 // forms and need 16/32/64-byte alignment. Without the overloads below,
 // libstdc++ falls back to newlib malloc and its tiny 16 KiB heap (the exact
 // failure the unaligned overrides above exist to avoid). We over-allocate from
-// the same heap_4 pool and stash the real base pointer in the word just below
+// the same funnel and stash the real base pointer in the word just below
 // the aligned block so the matching aligned delete can recover it.
 namespace {
 void *aligned_alloc_from_heap(std::size_t size, std::size_t alignment) noexcept
@@ -37,7 +42,7 @@ void *aligned_alloc_from_heap(std::size_t size, std::size_t alignment) noexcept
         alignment = alignof(std::max_align_t);
     }
     // Room for the worst-case alignment shift plus a back-pointer word.
-    void *base = pvPortMalloc(size + alignment + sizeof(void *));
+    void *base = nros_platform_alloc(size + alignment + sizeof(void *));
     if (base == nullptr) {
         return nullptr;
     }
@@ -50,14 +55,14 @@ void *aligned_alloc_from_heap(std::size_t size, std::size_t alignment) noexcept
 void aligned_free_to_heap(void *p) noexcept
 {
     if (p != nullptr) {
-        vPortFree(reinterpret_cast<void **>(p)[-1]);
+        nros_platform_dealloc(reinterpret_cast<void **>(p)[-1]);
     }
 }
 }  // namespace
 
 void *operator new(std::size_t size)
 {
-    void *p = pvPortMalloc(size != 0U ? size : 1U);
+    void *p = nros_platform_alloc(size != 0U ? size : 1U);
     if (p == nullptr) {
         throw std::bad_alloc();
     }
@@ -71,57 +76,56 @@ void *operator new[](std::size_t size)
 
 void *operator new(std::size_t size, const std::nothrow_t &) noexcept
 {
-    return pvPortMalloc(size != 0U ? size : 1U);
+    return nros_platform_alloc(size != 0U ? size : 1U);
 }
 
 void *operator new[](std::size_t size, const std::nothrow_t &) noexcept
 {
-    return pvPortMalloc(size != 0U ? size : 1U);
+    return nros_platform_alloc(size != 0U ? size : 1U);
 }
 
 void operator delete(void *p) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 void operator delete[](void *p) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 // Sized deletes (C++14): the compiler may emit these instead of the unsized
-// forms. heap_4 tracks the block size itself, so the hint is ignored.
+// forms. the allocator tracks the block size itself, so the hint is ignored.
 void operator delete(void *p, std::size_t) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 void operator delete[](void *p, std::size_t) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 void operator delete(void *p, const std::nothrow_t &) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 void operator delete[](void *p, const std::nothrow_t &) noexcept
 {
-    vPortFree(p);
+    nros_platform_dealloc(p);
 }
 
 // ---- C malloc family ----
 // The operator new/delete overrides above only cover C++ `new`. Eigen's
-// aligned_malloc() (and any other std::malloc user) calls the C library malloc,
-// which on arm-none-eabi newlib is backed by _sbrk + the 16 KiB newlib_heap in
-// newlib_stubs.c. MPC::generateMPCMatrix() allocates Eigen matrices that exceed
-// 16 KiB, so malloc returned NULL -> Eigen threw std::bad_alloc -> std::terminate
-// -> abort -> _exit. That parked the controller thread in _exit while the network
-// threads kept running, so the board still answered ICMP but never published a
-// control_cmd. Route the C malloc family at the same 3 MiB heap_4 pool as
-// operator new. An 8-byte header records the request size (for realloc) and keeps
-// the returned pointer 8-byte aligned, since pvPortMalloc is 8-byte aligned.
+// aligned_malloc() (and any other std::malloc user) calls the C library malloc.
+// Left to newlib, that is _sbrk's small static heap: MPC::generateMPCMatrix()
+// allocates Eigen matrices larger than it, so malloc returned NULL -> Eigen
+// threw std::bad_alloc -> std::terminate -> abort, parking the controller
+// thread while the network threads kept answering ICMP. Route the C malloc
+// family at the funnel too. An 8-byte header records the request size (for
+// realloc) and keeps the returned pointer 8-byte aligned, since the funnel is
+// 8-byte aligned.
 namespace {
 constexpr std::size_t kMallocHeader = 8U;
 }
@@ -133,7 +137,7 @@ void *malloc(std::size_t size)
     if (size > SIZE_MAX - kMallocHeader) {
         return nullptr;  // size + kMallocHeader would wrap; reject rather than under-allocate
     }
-    void *raw = pvPortMalloc(size + kMallocHeader);
+    void *raw = nros_platform_alloc(size + kMallocHeader);
     if (raw == nullptr) {
         return nullptr;
     }
@@ -144,7 +148,7 @@ void *malloc(std::size_t size)
 void free(void *ptr)
 {
     if (ptr != nullptr) {
-        vPortFree(static_cast<char *>(ptr) - kMallocHeader);
+        nros_platform_dealloc(static_cast<char *>(ptr) - kMallocHeader);
     }
 }
 
@@ -177,6 +181,35 @@ void *realloc(void *ptr, std::size_t size)
         free(ptr);
     }
     return np;
+}
+
+// newlib's internals do not call malloc: stdio (__smakebuf_r), float
+// formatting (_dtoa_r / Balloc), and reent cleanup (_reclaim_reent) call the
+// reentrant _malloc_r family directly, and newlib's own _malloc_r grows a
+// second heap through _sbrk. Defining the family here keeps libc's allocator
+// objects out of the link, so that traffic reaches the funnel too and _sbrk
+// serves nothing (board_s32z2.c makes it refuse). The reent pointer is
+// unused: the funnel is task-safe on its own.
+struct _reent;
+
+void *_malloc_r(struct _reent *, std::size_t size)
+{
+    return malloc(size);
+}
+
+void _free_r(struct _reent *, void *ptr)
+{
+    free(ptr);
+}
+
+void *_calloc_r(struct _reent *, std::size_t nmemb, std::size_t size)
+{
+    return calloc(nmemb, size);
+}
+
+void *_realloc_r(struct _reent *, void *ptr, std::size_t size)
+{
+    return realloc(ptr, size);
 }
 
 }  // extern "C"
