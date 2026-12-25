@@ -2443,7 +2443,12 @@ Three goals, checked on nano-ros-next 4d07827:
   Before, they were 0.0 on every image: no translation unit gave them a
   default and no launch value seeded them, so the MPC and PID nearest-index
   search ran with 0 m / 0 rad soft limits. P3 had kept 0.0 so as not to
-  change behaviour. Not yet measured on CARLA.
+  change behaviour. Measured on CARLA 2026-12-25 (the L4 runner at
+  fa3ebcf81: scensim, Autoware 2.1.0, CARLA 1.0, `drive_to_goal` on
+  Town01, `freertos-posix-carla`): scensim passed, 21-23 s of AUTONOMOUS
+  driving at up to 5.2 m/s, the island's control_cmd at 33.3 Hz (rosbag2
+  p50 33, min second 33), no SI_STOP while driving. The 3.0 m / 1.046 rad
+  limits never tripped; keep them.
 - Fixed 2026-12-06: the island's DDS domain is 2 again on every
   controller_bringup image. Upstream bakes 2 everywhere (Kconfig
   `DDS_DOMAIN_ID` default 2, FreeRTOS `CONFIG_DDS_DOMAIN_ID` 2), and the

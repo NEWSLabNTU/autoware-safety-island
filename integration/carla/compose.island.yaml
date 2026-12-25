@@ -14,15 +14,21 @@ services:
       L4SI_ISLAND_TARGET: external
       L4SI_ISLAND_CMD: /asi/integration/carla/island-run.sh
       L4SI_ISLAND_CHECK: /asi/integration/carla/island-check.sh
-      L4SI_PROJECT_SRC: /asi/integration/carla/project
+      L4SI_TESTBENCH_SRC: /asi/integration/carla/project
+      # island-up.sh waits for this console line (its default, nano-ros's
+      # `session open`, is the zenoh session's): the island's executor is up.
+      L4SI_ISLAND_READY: Multi-sched-task setup complete
       # This run's work directory (project copy, state, artifacts) on the ASI
       # side, so an L4 run's build/integration is left alone.
       L4SI_WORK: /asi-work
-      # The island's own domain (the ego's is swb seat 0's first pilot domain, 2);
-      # outside seat 0's domains 1-8 and inside swb's 0-57.
+      # The island's own domain (the ego's is scensim seat 0's first pilot domain, 2);
+      # outside seat 0's domains 1-8 and inside scensim's 0-57.
       ASI_ISLAND_DOMAIN: ${ASI_ISLAND_DOMAIN:-20}
     volumes:
       - ${ASI_ROOT:?set ASI_ROOT to the ASI checkout}:/asi:ro
       - ${ASI_ROOT}/build/carla-work:/asi-work
-      # trajectory_follower_mode: none, as in demo/docker-compose.yaml.
+      # trajectory_follower_mode: none, as in demo/docker-compose.yaml. The
+      # testbench's l4si-fixes overlay ships its own autoware_control_config,
+      # which find-pkg-share resolves first, so the preset goes there too.
       - ${ASI_ROOT}/demo/launch/safety_island_preset.yaml:/opt/autoware/autoware_control_config/share/autoware_control_config/config/preset/safety_island_preset.yaml:ro
+      - ${ASI_ROOT}/demo/launch/safety_island_preset.yaml:/opt/l4si-fixes/install/share/autoware_control_config/config/preset/safety_island_preset.yaml:ro

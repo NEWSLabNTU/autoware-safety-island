@@ -9,7 +9,7 @@ bridged /control/trajectory_follower/control_cmd and the gate's
 largest |velocity| / |steering| among them. Every 5 s it also records whether
 a node named controller_node_exe (Autoware's own follower) is on the graph.
 
-It is also the run's operator. CARLA runs synchronously and swb pauses the
+It is also the run's operator. CARLA runs synchronously and scensim pauses the
 world between the stack's start and the scenario's, so the island's wall-clock
 feedback watchdogs see the paused sources stop and latch SI_STOP before any
 driving (steering report 0.5 s, odometry 0.4 s). While the ego is not in

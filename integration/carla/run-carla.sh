@@ -5,13 +5,13 @@
 # run-carla.sh -- the Safety Island in the loop on CARLA, one command.
 #
 # Reuses the L4 integration runner (L4SafetyIsland_Implementation, ci/runner:
-# the l4si-ci-stack image with Autoware 2.0.0 + scenario-world-bridge, and
-# CARLA 0.9.16 on the GPU) with this repository's island and swb project:
+# the l4si-ci-stack image with Autoware 2.1.0 + scensim, and CARLA 1.0 on the
+# GPU) with this repository's island and scensim testbench:
 #   1. builds the freertos-posix-carla image and stages it with its libddsc
 #      under build/carla-island (mounted read-only into the runner);
 #   2. starts CARLA (compose project asi-carla, so an L4 run is not touched);
-#   3. runs the runner's integration.sh with compose.island.yaml: swb's
-#      drive_to_goal suite (project/) with the island as the ego's only
+#   3. runs the runner's integration.sh with compose.island.yaml: the
+#      drive_to_goal suite of this testbench (project/) with the island as the ego's only
 #      trajectory follower, then island-check.sh;
 #   4. brings the compose project down.
 #

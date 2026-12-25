@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # island-check.sh -- the Safety Island's pass checks of a CARLA run
-# (L4SI_ISLAND_CHECK; the L4 runner runs it after swb's suite, while the island
+# (L4SI_ISLAND_CHECK; the L4 runner runs it after scensim's suite, while the island
 # still runs). Exit 0 only when every check holds:
 #   1. the island drove: its log has "STOPPED -> DRIVE";
 #   2. it latched no fault while driving: no "SI_STOP latched" between the
@@ -11,7 +11,9 @@
 #      odometry). Latches
 #      before that (the paused world before the scenario, see
 #      island-monitor.py) were cleared by the operator re-enable, and are
-#      listed; so are latches after the ego stopped (the world pauses again);
+#      listed; so are latches after the ego stopped (the world pauses again),
+#      and an odometry latch in the drive's last fresh second when the world
+#      paused then, the ego still rolling (scensim ends the scenario at the goal);
 #   3. its control_cmd arrived on the ego's domain at >= ASI_MIN_RATE_HZ (25)
 #      on average over the seconds the ego drove autonomously (> 0.5 m/s on
 #      fresh odometry);
@@ -31,6 +33,13 @@ grep -a "controller state changed" "$log" | sed 's/^/[island-check]   /'
 if grep -aq "STOPPED -> DRIVE" "$log"; then ok "island entered DRIVE"; else bad "island never entered DRIVE"; fi
 
 [ -f "$mon" ] || { bad "no monitor record at $mon"; exit 1; }
+
+# Close the bag before reading it: rosbag2's mcap writer keeps its chunks in
+# memory until the recorder ends (Autoware 2.1.0's image leaves the file empty
+# while it records), and the island's group stop later is a kill, not a close.
+if bag_pid="$(cat "$state/island-bag.pid" 2>/dev/null)" && kill -INT "$bag_pid" 2>/dev/null; then
+    for _ in $(seq 100); do kill -0 "$bag_pid" 2>/dev/null || break; sleep 0.1; done
+fi
 python3 - "$mon" "$min_rate" <<'PY' || fail=1
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
@@ -85,7 +94,7 @@ if drive:
         f"max |steer| {max(r['gate_steer_max'] for r in drive)})")
 # Latches against the drive window.
 eng = next((i for i, r in enumerate(rows) if r.get("mode") == 2), None)
-# The drive ends at the last second the ego moved on FRESH odometry: when swb
+# The drive ends at the last second the ego moved on FRESH odometry: when scensim
 # ends the scenario it pauses the world, and the last speed then stays
 # frozen (no new samples) while the island's watchdog sees odometry stop.
 end = None
@@ -95,9 +104,18 @@ if eng is not None:
         if rows[i].get("mode") != 2 or rows[i].get("speed") == rows[i - 1].get("speed") != 0.0:
             break
         end = i
-phase = lambda i: ("before the drive" if eng is None or i < eng
-                   else "while driving" if end is not None and i <= end else "after the drive")
-latches = [(phase(i), e) for i, r in enumerate(rows) for e in r.get("island", [])
+# The world can pause inside the drive's last fresh second: scensim ends the
+# scenario at the goal, the ego still rolling, and the odometry watchdog then
+# latches in that same second. Such a latch, with the speed frozen for the
+# next 5 s, is the pause, not a fault while driving.
+def at_pause(i, e):
+    after = rows[end + 1:end + 6]
+    return (i == end and "odometry" in e and len(after) == 5
+            and all(r.get("speed") == rows[end].get("speed") for r in after))
+phase = lambda i, e="": ("before the drive" if eng is None or i < eng
+                         else "as the world paused" if end is not None and at_pause(i, e)
+                         else "while driving" if end is not None and i <= end else "after the drive")
+latches = [(phase(i, e), e) for i, r in enumerate(rows) for e in r.get("island", [])
            if "SI_STOP latched" in e]
 for where, e in latches:
     print(f"[island-check]   latch {where}: {e}")

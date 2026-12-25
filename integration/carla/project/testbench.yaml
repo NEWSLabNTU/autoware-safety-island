@@ -1,0 +1,35 @@
+# ASI on CARLA: the scensim testbench of the integration run.
+#
+# One Autoware 2.1.0 ego (scensim's tesla_model3) on CARLA's Town01, with its
+# trajectory follower switched off: the Safety Island (the freertos-posix-carla
+# image, started by ../island-run.sh) is the only follower, and its
+# /control/trajectory_follower/control_cmd reaches the ego's domain through
+# domain_bridge. Run it with ../run-carla.sh.
+simulator: carla
+assets:
+  - dataset: carla-town-autoware-maps
+    take: [Town01]
+pilots:
+  ego:
+    kind: autoware
+    vehicle: tesla_model3
+    # scensim's profile, as the L4 testbench runs it: traffic lights from the
+    # simulator, the CPU clustering lidar detector, simulated-car tuning.
+    autoware_profile: scensim
+    args:
+      autoware_release: 2.1.0
+      # trajectory_follower_mode: none (demo/launch/safety_island_preset.yaml, mounted into
+      # autoware_control_config's preset directory by ../compose.island.yaml).
+      control_module_preset: safety_island
+      # The profile's diagnostic graph without controller_node_exe's control_state.
+      diagnostic_graph_path: /asi/integration/carla/autoware-sim-safety-island.yaml
+    # Autoware 2.1.0's Debian configuration, its package fixes and the patched
+    # rclcpp (the L4 runner's fixes-build stage), as the L4 testbench sources them.
+    overlays: ["{workspace:l4si-fixes}/install/setup.bash"]
+# The scenario's budget from its start to the ego's engage. The L4 testbench
+# measured engage 27 to 67 s into a run on this stack and uses 150 s.
+ssv2:
+  initialize_duration: 150
+logging:
+  capture: full
+  keep: { passed: standard, failed: full, error: full }

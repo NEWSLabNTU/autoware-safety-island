@@ -1,4 +1,4 @@
-# written by `ros2 run swb assets fetch`; commit it
+# written by `scensim assets fetch`; commit it
 version: 1
 datasets:
   carla-town-autoware-maps:
