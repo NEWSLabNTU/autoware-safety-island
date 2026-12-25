@@ -1,6 +1,6 @@
 # Phase 4 — FreeRTOS targets onto nano-ros (retire the vendored CycloneDDS)
 
-Status (2026-09-06): **19 of 21 boxes done; the migration itself is
+Status (2026-09-06; 2026-12-25): **20 of 21 boxes done, the last closed as an upstream limitation; the migration itself is
 COMPLETE.** Both FreeRTOS targets build on nano-ros and the legacy vendored
 `cyclonedds/` submodule is gone; CI runs `FreeRTOS POSIX (nano-ros)` and
 `FreeRTOS AN536 (emulated Cortex-R52)` green beside the Zephyr FVP lane. What
@@ -616,9 +616,15 @@ together with the below that is the whole open set.
       to 0.01 m, and a 30 m derived mission reached `route_state=3`
       (ARRIVED) 0.12 m from the goal — the first arrival this demo has
       recorded.
-- [ ] The FVP idle fast-forward has no clean pacing knob; the visualisation
-      rate limiter does not cover idle. Worth a look if demo timing
-      fidelity ever matters beyond the clock issue above.
+- [~] The FVP idle fast-forward has no clean pacing knob; the visualisation
+      rate limiter does not cover idle. Closed 2026-12-25 as an upstream
+      model limitation, not island work: the FVP's only rate limiter is the
+      visualisation component's `rate_limit-enable`, which needs the window
+      (a headless run cannot use it), and Arm's own forum reports it failing
+      to pace even with the window on some models. What the fast-forward
+      broke, the island's clock, is bounded by the periodic SNTP re-sync
+      (`clock.sntp_resync_interval_ms`, nano-ros phase-582 W3). Revisit only
+      if a later FVP release adds a headless pacing parameter.
 
 ## Continued in phase 7
 
