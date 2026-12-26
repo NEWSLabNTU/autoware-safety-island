@@ -53,6 +53,18 @@ nros monitor s32z2
 --monitor` is the run. To boot from QSPI without a debugger, pack and write
 the image with `scripts/s32-qspi-image.py` and `scripts/s32-qspi.sh`.
 
+## Kernel timing suite
+
+`-DASI_S32Z2_TIMING_SUITE=ON` builds a measurement image: `main()` starts
+nano-ros's kernel-overhead timing suite (`c/timing_suite.c`, a FreeRTOS port
+of nano-ros's `timing-suite-zephyr`, timed with the R52's PMU cycle counter)
+instead of the app, so nothing else runs. Load it like the island image; it
+prints `NROS_TIMING_V1` lines on the console within ~5 s of boot and ends with
+`nano-ros timing suite: done`. nano-ros's
+`scripts/bench/timing-log-to-profile.py` turns that log into the board's
+measured `[timing.profiles.<name>]` table. The kernel and the suite compile at
+`ASI_S32Z2_C_OPT`, the level the island image runs at.
+
 ## Layout
 
 | path | what |
@@ -61,6 +73,7 @@ the image with `scripts/s32-qspi-image.py` and `scripts/s32-qspi.sh`.
 | `cmake/nano-ros-board-asi-s32z270-rtd.cmake` | the build: kernel, lwIP, BSP, link |
 | `config/` | `FreeRTOSConfig.h`, `lwipopts.h`, `arch/cc.h` on nano-ros's family defaults |
 | `c/board_entry.c` | `main()` and the app task (nano-ros's C entry, over the UART) |
+| `c/timing_suite.c` | nano-ros's kernel timing suite, built with `ASI_S32Z2_TIMING_SUITE` |
 | `c/board_s32z2.c` | clocks, pins, the LINFLEXD9 console, newlib, FreeRTOS hooks, the heap |
 | `c/s32z2_netif.c`, `c/ethif_shim.c` | the NETC netif for nano-ros's network glue |
 | `c/cp15_arm.S` | ARM-mode CP15/GIC helpers (NXP's are Thumb and do not interwork), IRQ and undef vectors to the port |

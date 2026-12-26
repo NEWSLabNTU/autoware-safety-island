@@ -44,6 +44,9 @@ extern void nros_platform_register_log_writer(void (*writer)(uint8_t, const uint
                                               void (*flusher)(void));
 /* The application (nros-c's NROS_APP_MAIN emits it). */
 extern void app_main(void);
+/* c/timing_suite.c, linked only when ASI_S32Z2_TIMING_SUITE is ON: the image
+ * then runs nano-ros's kernel timing suite instead of the app. */
+extern void asi_s32z2_timing_suite_start(void) __attribute__((weak));
 
 /* `<rclc/detail/app_main.h>`'s void shim reports the app's status here; it
  * must be strong in this object, beside the call to app_main (nano-ros issue
@@ -227,6 +230,12 @@ int main(void) {
     memset(__asi_netc_bss_start, 0, (size_t)(__asi_netc_bss_end - __asi_netc_bss_start));
 
     asi_s32z2_board_init();
+    if (asi_s32z2_timing_suite_start != NULL) {
+        asi_s32z2_timing_suite_start();
+        nros_freertos_start_scheduler();
+        for (;;) {
+        }
+    }
     const uint32_t app_stack_words = NROS_APP_CONFIG.scheduling.app_stack_bytes / 4;
     nros_freertos_create_task(app_task_entry, "app", app_stack_words, 0,
                               clamp_prio(NROS_APP_CONFIG.scheduling.app_priority));

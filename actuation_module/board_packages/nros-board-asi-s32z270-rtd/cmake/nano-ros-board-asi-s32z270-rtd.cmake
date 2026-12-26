@@ -69,6 +69,10 @@ option(ASI_S32Z2_NETC_DIAG
     "asi-s32z270-rtd: print NETC ring registers and MAC counters every 5 s" OFF)
 option(ASI_S32Z2_PBUF_TRACE
     "asi-s32z270-rtd: trace pbuf_coalesce / pbuf_free_callback in eth_port.c" OFF)
+# Measurement image: run nano-ros's kernel timing suite (c/timing_suite.c)
+# instead of the app, for the board's measured timing profile.
+option(ASI_S32Z2_TIMING_SUITE
+    "asi-s32z270-rtd: run nano-ros's kernel timing suite instead of the app" OFF)
 
 # ---- The NXP software -------------------------------------------------------
 set(_asi_nxp_doc "documentation/roadmap/phase-16-s32z2-board-package.md, \"Getting the NXP software\"")
@@ -313,6 +317,9 @@ if(ASI_S32Z2_PBUF_TRACE)
 endif()
 if(ASI_S32Z2_ALL_TASKS_FPU)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/fpu_tasks.c")
+endif()
+if(ASI_S32Z2_TIMING_SUITE)
+    target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/timing_suite.c")
 endif()
 target_include_directories(asi_s32z2_bsp PRIVATE
     ${NROS_FREERTOS_INCLUDES}
