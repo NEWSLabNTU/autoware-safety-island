@@ -585,11 +585,22 @@ flash until E6, which needs the user's go-ahead.
     with a return address in the heap, i.e. memory corruption.
   - Bisected by component and by lwIP directory: port.c at -O0, kernel +
     port at -O0, lwIP's `api/` at -O0 and lwIP's `core/` at -O0 each still
-    fail; lwIP wholly at -O0 passes. So it is not one lwIP file: two
-    defects, or a race (driver, netif or sys_arch) that a faster lwIP
-    exposes. Not resolved.
-  - Shipped: `ASI_S32Z2_C_OPT` (kernel, port, BSP) now defaults to -O2 and
-    the new `ASI_S32Z2_LWIP_C_OPT` keeps lwIP at -O0. Three closed loops
-    arrived; MPC + PID p50 66-67 ms (77 ms at -O0), max 106-108 ms.
+    fail; lwIP wholly at -O0 passes. Interim ship: kernel, port and BSP at
+    -O2 with lwIP at -O0 (d5f272b).
+  - Root cause (found with a task-switch log in non-cacheable RAM, read over
+    JTAG): NXP's `xTaskCreateFpu` creates the task and only then sets its
+    FPU save-area pointer (TLS slot 0) from the task's *current*
+    `pxTopOfStack`. A task that gets to run before that (it preempts its
+    creator inside `xTaskCreate`) gets a pointer into its own live stack:
+    measured, `tcpip_thread`'s slot 0 was 0x30 bytes below where `app`'s and
+    `ethif_poll_thread`'s sit relative to their TCBs (`poll`'s was off too). Every lazy
+    FPU save (D0-D31, FPSCR, FPEXC: 272 bytes) then overwrote its outermost
+    frames. lwIP at -O0 never touched the FPU; at -O2 GCC emits NEON in
+    lwIP, so `tcpip_thread` started trapping and corrupting itself.
+  - Fix: `c/fpu_create_atomic.c` wraps `xTaskCreateFpu` /
+    `xTaskCreateStaticFpu` and suspends the scheduler until slot 0 is set.
+    Both `ASI_S32Z2_C_OPT` and `ASI_S32Z2_LWIP_C_OPT` now default to -O2.
+    Three closed loops with everything at -O2 arrived; MPC + PID p50
+    67 ms (77 ms at -O0), max 104 ms.
   - The kernel-only timing suite at -O2: release 2, scheduling 3,
     context switch 4, tick handler 3, interrupt 4 us (nano-ros #7830).

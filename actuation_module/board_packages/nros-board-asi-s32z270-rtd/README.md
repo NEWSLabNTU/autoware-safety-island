@@ -73,6 +73,7 @@ measured `[timing.profiles.<name>]` table. The kernel and the suite compile at
 | `cmake/nano-ros-board-asi-s32z270-rtd.cmake` | the build: kernel, lwIP, BSP, link |
 | `config/` | `FreeRTOSConfig.h`, `lwipopts.h`, `arch/cc.h` on nano-ros's family defaults |
 | `c/board_entry.c` | `main()` and the app task (nano-ros's C entry, over the UART) |
+| `c/fpu_create_atomic.c` | makes NXP's `xTaskCreateFpu` set the FPU save-area pointer before the task can run |
 | `c/timing_suite.c` | nano-ros's kernel timing suite, built with `ASI_S32Z2_TIMING_SUITE` |
 | `c/board_s32z2.c` | clocks, pins, the LINFLEXD9 console, newlib, FreeRTOS hooks, the heap |
 | `c/s32z2_netif.c`, `c/ethif_shim.c` | the NETC netif for nano-ros's network glue |

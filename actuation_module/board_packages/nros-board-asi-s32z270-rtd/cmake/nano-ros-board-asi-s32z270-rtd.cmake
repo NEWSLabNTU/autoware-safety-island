@@ -43,14 +43,13 @@
 #             application target (it reads the image's NROS_APP_CONFIG)
 #
 # The C optimisation level of the kernel, the port and the BSP is
-# ASI_S32Z2_C_OPT (default -O2), and lwIP's is ASI_S32Z2_LWIP_C_OPT (default
-# -O0). Measured on the S32Z280-400EVB (2026-12-26), closed loop with
-# Autoware: everything at -O2 crashes once DDS traffic flows (a prefetch abort
-# to 0x0, or a data abort in memcpy with a return address in the heap, i.e.
-# memory corruption); kernel + port + BSP at -O2 with lwIP at -O0 drives the
-# mission. Neither lwIP's api/ nor its core/ alone at -O0 is enough, so the
-# cause is not one lwIP file. Change either level only together with a
-# closed-loop hardware run.
+# ASI_S32Z2_C_OPT, and lwIP's is ASI_S32Z2_LWIP_C_OPT; both default to -O2.
+# They were -O0 because the image crashed at -O2 once DDS traffic flowed. The
+# cause was NXP's xTaskCreateFpu, which set a task's FPU save-area pointer
+# only after the task could already have run, so tcpip_thread's lazy FPU
+# saves overwrote its own stack; lwIP at -O0 never used the FPU and hid it.
+# c/fpu_create_atomic.c fixes it (phase 16 E11). Change either level only
+# together with a closed-loop hardware run.
 
 if(DEFINED _ASI_BOARD_S32Z270_RTD_INCLUDED)
     return()
@@ -63,8 +62,8 @@ set(_asi_config "${_asi_pkg}/config")
 
 set(ASI_S32Z2_C_OPT "-O2" CACHE STRING
     "C optimisation of the S32Z2 kernel, port and BSP (asi-s32z270-rtd)")
-set(ASI_S32Z2_LWIP_C_OPT "-O0" CACHE STRING
-    "C optimisation of lwIP on the S32Z2 (asi-s32z270-rtd); -O2 corrupts memory under DDS traffic")
+set(ASI_S32Z2_LWIP_C_OPT "-O2" CACHE STRING
+    "C optimisation of lwIP on the S32Z2 (asi-s32z270-rtd)")
 # Bring-up aid: trace the poll-mode TX pbuf path (c/pbuf_trace.c) to the
 # console. Off by default; one line per sent frame and per TX confirmation.
 # Every dynamically created task gets an FPU context (c/fpu_tasks.c). NXP's
@@ -309,6 +308,7 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/board_s32z2.c"
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
+    "${_asi_pkg}/c/fpu_create_atomic.c"
     "${_asi_pkg}/c/operator_new.cpp")
 # freertos_config carries the image's FreeRTOS settings, among them
 # NROS_FREERTOS_HEAP_KB from [image.<id>.knobs.memory] heap_bytes (nano-ros
@@ -405,7 +405,11 @@ set(_asi_link_options
     "-Wl,--wrap=write_ICC_IGRPEN0" "-Wl,--wrap=write_ICC_IGRPEN1"
     "-Wl,--wrap=read_ICC_CTLR" "-Wl,--wrap=write_ICC_CTLR"
     "-Wl,--wrap=write_IMP_CSCTLR" "-Wl,--wrap=write_CSSELR" "-Wl,--wrap=read_CCSIDR"
-    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU")
+    "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU"
+    # c/fpu_create_atomic.c: NXP's xTaskCreateFpu sets a task's FPU save-area
+    # pointer only after the task may already have run; create with the
+    # scheduler suspended.
+    "-Wl,--wrap=xTaskCreateFpu" "-Wl,--wrap=xTaskCreateStaticFpu")
 if(ASI_S32Z2_ALL_TASKS_FPU)
     list(APPEND _asi_link_options "-Wl,--wrap=xTaskCreate")
 endif()
