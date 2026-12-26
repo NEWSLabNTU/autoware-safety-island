@@ -41,7 +41,16 @@
 #undef LWIP_TCPIP_CORE_LOCKING
 #define LWIP_TCPIP_CORE_LOCKING 1
 
-/* eth_port.c's RX poll thread: NXP's stack size (bytes) and priority. */
+/* eth_port.c's RX poll thread: NXP's stack size (bytes) and priority.
+ * The priority must stay BELOW the threads that consume what it receives
+ * (lwIP's tcpip_thread, Cyclone's receive thread): it copies each frame into
+ * a PBUF_POOL pbuf and queues it to tcpip_thread (TCPIP_MBOX_SIZE 16,
+ * PBUF_POOL_SIZE 24), so running below them is its back-pressure. Measured
+ * at nano-ros's transport rx_priority (4, equal to tcpip_thread): it drained
+ * bursts ahead of lwIP, fragments of the 8.8 KiB trajectories were lost, and
+ * SI_STOP latched ("trajectory arrived 1.0 s ago") within 50 s, 3 of 3 runs;
+ * at 1, three clean closed loops. nano-ros assigns no priority to a driver
+ * thread yet; until it does, NXP's value. */
 #undef DEFAULT_THREAD_STACKSIZE
 #define DEFAULT_THREAD_STACKSIZE 8192
 #ifndef DEFAULT_THREAD_PRIO

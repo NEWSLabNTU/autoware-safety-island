@@ -623,3 +623,15 @@ flash until E6, which needs the user's go-ahead.
   - Seen: right after a run a ping took 65 ms, about one MPC solve: the
     RX thread (priority 1) waits behind the control task (priority 7).
     Priorities, not the wake-up, bound that.
+  - Tuned (2026-12-27), with counters (`ASI_S32Z2_NETC_STATS` prints them):
+    the MRU interrupt runs ~200/s in a closed loop at ~5 us each (0.1% CPU),
+    so no coalescing; MPC p50 59-63 ms against 63 with the 1 ms poll (the
+    70-72 above was run-to-run spread). The fallback wake went 10 -> 100 ms:
+    it had fired ~60/s, now almost never (347 in three runs).
+  - The RX thread stays at NXP's priority 1, BELOW its consumers. At
+    nano-ros's transport `rx_priority` (4, equal to tcpip_thread) it drained
+    bursts ahead of lwIP (TCPIP_MBOX_SIZE 16, PBUF_POOL_SIZE 24), trajectory
+    fragments were lost and SI_STOP latched within 50 s, 3 of 3 runs.
+    nano-ros assigns no priority to a driver thread; filed as #7902 (a
+    producer band "below its transport consumers"), reason beside the
+    setting in lwipopts.h.

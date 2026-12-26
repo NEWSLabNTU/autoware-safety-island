@@ -60,20 +60,32 @@ void EthIf_CtrlModeIndication(uint8 CtrlIdx, Eth_ModeType CtrlMode) {
 // eth_port.c poll thread: OsIf_TimeDelay(1) between Eth_Receive sweeps; it is
 // the only caller. With ASI_S32Z2_NETC_IRQ the sweep instead waits for the
 // NETC RX or TX interrupt (delivered as MSI-X through the RTU0 MRU, see
-// asi_s32z2_netc_irq_init below), with a fallback timeout in case an
-// interrupt is missed. Without it, it sleeps the requested time as before.
+// asi_s32z2_netc_irq_init below), with a fallback timeout (100 ms) in
+// case an interrupt is missed. Without it, it sleeps the requested time as before.
 #ifndef ASI_S32Z2_NETC_IRQ_FALLBACK_MS
-#define ASI_S32Z2_NETC_IRQ_FALLBACK_MS 10u
+#define ASI_S32Z2_NETC_IRQ_FALLBACK_MS 100u
 #endif
 static TaskHandle_t volatile s_netc_waiter;
 static volatile int s_netc_irq_on;
+
+// Counters for the JTAG (peek) and for tuning; never reset.
+volatile uint32_t asi_s32z2_netc_rx_irqs;      // RX ring interrupts
+volatile uint32_t asi_s32z2_netc_tx_irqs;      // TX ring interrupts
+volatile uint32_t asi_s32z2_netc_wakes;        // poll-thread wakes by notification
+volatile uint32_t asi_s32z2_netc_wake_timeouts; // poll-thread wakes by the fallback
+volatile uint32_t asi_s32z2_netc_mru_irqs;     // MRU interrupt entries
+volatile uint64_t asi_s32z2_netc_mru_cycles;   // CPU cycles spent in the MRU interrupt
 
 void OsIf_TimeDelay(uint32 milliseconds) {
     if (s_netc_irq_on) {
         if (s_netc_waiter == NULL) {
             s_netc_waiter = xTaskGetCurrentTaskHandle();
         }
-        (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ASI_S32Z2_NETC_IRQ_FALLBACK_MS));
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ASI_S32Z2_NETC_IRQ_FALLBACK_MS)) != 0u) {
+            asi_s32z2_netc_wakes++;
+        } else {
+            asi_s32z2_netc_wake_timeouts++;
+        }
         return;
     }
     vTaskDelay(pdMS_TO_TICKS(milliseconds));
@@ -99,6 +111,7 @@ static void netc_wake_from_isr(void) {
 void Eth_43_NETC_RxIrqCallback(const uint8 CtrlIdx, const uint8 DMAChannel) {
     (void)CtrlIdx;
     (void)DMAChannel;
+    asi_s32z2_netc_rx_irqs++;
     netc_wake_from_isr();
 }
 
@@ -108,6 +121,7 @@ void Eth_43_NETC_RxIrqCallback(const uint8 CtrlIdx, const uint8 DMAChannel) {
 void __wrap_Eth_43_NETC_TxIrqCallback(const uint8 CtrlIdx, const uint8 DMAChannel) {
     (void)CtrlIdx;
     (void)DMAChannel;
+    asi_s32z2_netc_tx_irqs++;
     netc_wake_from_isr();
 }
 
@@ -124,10 +138,52 @@ extern void Core_enableIsrSource(uint16 id, uint8 prio);
 // SI's MSI-X table and ring interrupt enables). GIC priority 2: below the
 // tick (1), inside configMAX_SYSCALL_INTERRUPT_PRIORITY, so the handler may
 // use the FromISR API and stays masked inside critical sections.
+#ifdef ASI_S32Z2_NETC_STATS
+#include <stdio.h>
+// Print the counters every 10 s (ASI_S32Z2_NETC_STATS, a tuning aid).
+static void netc_stats_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(10000));
+        printf("asi-s32z270-rtd: netc t=%lu ms mru=%lu mru_us=%lu rx_irq=%lu tx_irq=%lu wakes=%lu timeouts=%lu\n",
+               (unsigned long)(xTaskGetTickCount() * portTICK_PERIOD_MS),
+               (unsigned long)asi_s32z2_netc_mru_irqs,
+               (unsigned long)(asi_s32z2_netc_mru_cycles / 800u),
+               (unsigned long)asi_s32z2_netc_rx_irqs, (unsigned long)asi_s32z2_netc_tx_irqs,
+               (unsigned long)asi_s32z2_netc_wakes, (unsigned long)asi_s32z2_netc_wake_timeouts);
+    }
+}
+#endif
+
+static inline uint32_t ccnt(void) {
+    uint32_t v;
+    __asm__ volatile("mrc p15, 0, %0, c9, c13, 0" : "=r"(v));
+    return v;
+}
+
+// The MRU interrupt, counted and timed (PMCCNTR, enabled below).
+static void mru_isr_counted(void) {
+    const uint32_t t0 = ccnt();
+    Mru_Ip_RTU0_MRU0_Int0_IRQHandler();
+    asi_s32z2_netc_mru_cycles += (uint32_t)(ccnt() - t0);
+    asi_s32z2_netc_mru_irqs++;
+}
+
 void asi_s32z2_netc_irq_init(void) {
+    {   /* PMU cycle counter on (E), every cycle (D clear), counter enabled. */
+        uint32_t pmcr;
+        __asm__ volatile("mrc p15, 0, %0, c9, c12, 0" : "=r"(pmcr));
+        pmcr = (pmcr | 1u) & ~(1u << 3);
+        __asm__ volatile("mcr p15, 0, %0, c9, c12, 0" ::"r"(pmcr));
+        __asm__ volatile("mcr p15, 0, %0, c9, c12, 1" ::"r"(1u << 31));
+        __asm__ volatile("isb" ::: "memory");
+    }
     Mru_Ip_Init(&Mru_Ip_HWUnitConfig_RTU0_MRU0);
-    Core_registerIsrHandler((uint16)RTU_MRU0_INT0_IRQn, Mru_Ip_RTU0_MRU0_Int0_IRQHandler);
+    Core_registerIsrHandler((uint16)RTU_MRU0_INT0_IRQn, mru_isr_counted);
     Core_enableIsrSource((uint16)RTU_MRU0_INT0_IRQn, 2u);
     s_netc_irq_on = 1;
+#ifdef ASI_S32Z2_NETC_STATS
+    (void)xTaskCreate(netc_stats_task, "netcstat", 2048, NULL, 1, NULL);
+#endif
 }
 #endif
