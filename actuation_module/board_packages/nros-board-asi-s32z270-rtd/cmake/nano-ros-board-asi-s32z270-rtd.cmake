@@ -42,10 +42,15 @@
 #   entry     c/board_entry.c beside nano-ros's shared FreeRTOS glue, in the
 #             application target (it reads the image's NROS_APP_CONFIG)
 #
-# The C optimisation level of the kernel, lwIP and the BSP is ASI_S32Z2_C_OPT
-# (default -O0): the legacy lane established on hardware that its C platform
-# port worked at -O0 and lost RX at -O1 / hung after DDS setup at -O2. Raise it
-# only together with a hardware run.
+# The C optimisation level of the kernel, the port and the BSP is
+# ASI_S32Z2_C_OPT (default -O2), and lwIP's is ASI_S32Z2_LWIP_C_OPT (default
+# -O0). Measured on the S32Z280-400EVB (2026-12-26), closed loop with
+# Autoware: everything at -O2 crashes once DDS traffic flows (a prefetch abort
+# to 0x0, or a data abort in memcpy with a return address in the heap, i.e.
+# memory corruption); kernel + port + BSP at -O2 with lwIP at -O0 drives the
+# mission. Neither lwIP's api/ nor its core/ alone at -O0 is enough, so the
+# cause is not one lwIP file. Change either level only together with a
+# closed-loop hardware run.
 
 if(DEFINED _ASI_BOARD_S32Z270_RTD_INCLUDED)
     return()
@@ -56,8 +61,10 @@ set(_asi_pkg "${CMAKE_CURRENT_LIST_DIR}/..")
 get_filename_component(_asi_pkg "${_asi_pkg}" ABSOLUTE)
 set(_asi_config "${_asi_pkg}/config")
 
-set(ASI_S32Z2_C_OPT "-O0" CACHE STRING
-    "C optimisation of the S32Z2 kernel, lwIP and BSP (asi-s32z270-rtd)")
+set(ASI_S32Z2_C_OPT "-O2" CACHE STRING
+    "C optimisation of the S32Z2 kernel, port and BSP (asi-s32z270-rtd)")
+set(ASI_S32Z2_LWIP_C_OPT "-O0" CACHE STRING
+    "C optimisation of lwIP on the S32Z2 (asi-s32z270-rtd); -O2 corrupts memory under DDS traffic")
 # Bring-up aid: trace the poll-mode TX pbuf path (c/pbuf_trace.c) to the
 # console. Off by default; one line per sent frame and per TX confirmation.
 # Every dynamically created task gets an FPU context (c/fpu_tasks.c). NXP's
@@ -250,7 +257,7 @@ nros_freertos_validate(REQUIRE LWIP_DIR FREERTOS_PORT)
 if(NOT TARGET lwip)
     nros_freertos_build_lwip(EXTRA_INCLUDES ${_asi_rtd_includes})
 endif()
-target_compile_options(lwip PRIVATE ${ASI_S32Z2_C_OPT})
+target_compile_options(lwip PRIVATE ${ASI_S32Z2_LWIP_C_OPT})
 
 # ---- BSP: NXP startup, RTD, generated configuration, NETC glue, board C ------
 # NXP's startup code and the CP15 helpers are assembly; CMake drops sources of a

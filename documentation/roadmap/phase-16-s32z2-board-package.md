@@ -576,3 +576,20 @@ flash until E6, which needs the user's go-ahead.
     one arena: #7707 (per-size-class arenas). Allocating only at start-up
     is not a general rule for ported packages; it remains an opt-in check
     for chosen callbacks.
+- E11. Optimisation level on silicon (2026-12-26, RAM runs, closed loop
+  with Autoware 2.0.0's planning simulator each time). The kernel, port and
+  BSP were at -O0 because the legacy lane lost RX at -O1 and hung at -O2.
+  - Everything at -O2: boots, pings, then dies once DDS traffic flows
+    (~48 s): a prefetch abort to 0x0 in Thumb SVC mode with
+    `tcpip_thread` blocked in `xQueueReceive`, or a data abort in memcpy
+    with a return address in the heap, i.e. memory corruption.
+  - Bisected by component and by lwIP directory: port.c at -O0, kernel +
+    port at -O0, lwIP's `api/` at -O0 and lwIP's `core/` at -O0 each still
+    fail; lwIP wholly at -O0 passes. So it is not one lwIP file: two
+    defects, or a race (driver, netif or sys_arch) that a faster lwIP
+    exposes. Not resolved.
+  - Shipped: `ASI_S32Z2_C_OPT` (kernel, port, BSP) now defaults to -O2 and
+    the new `ASI_S32Z2_LWIP_C_OPT` keeps lwIP at -O0. Three closed loops
+    arrived; MPC + PID p50 66-67 ms (77 ms at -O0), max 106-108 ms.
+  - The kernel-only timing suite at -O2: release 2, scheduling 3,
+    context switch 4, tick handler 3, interrupt 4 us (nano-ros #7830).
