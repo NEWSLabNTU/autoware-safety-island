@@ -604,3 +604,22 @@ flash until E6, which needs the user's go-ahead.
     67 ms (77 ms at -O0), max 104 ms.
   - The kernel-only timing suite at -O2: release 2, scheduling 3,
     context switch 4, tick handler 3, interrupt 4 us (nano-ros #7830).
+- E12. NETC interrupts wake the RX thread (2026-12-26, RAM runs). eth_port.c's
+  poll thread swept the ring and slept 1 ms (`OsIf_TimeDelay(1)`), at
+  priority 1; the note "no RX MSI-X to the R52 GIC" was wrong. The S32CT
+  configuration already routes the NETC's RX and TX MSI-X writes to RTU0
+  MRU0 mailboxes (`Mru_Ip_Cfg.c`), and the IP driver programs the SI's MSI-X
+  table and ring interrupt enables at init whatever `ETH_43_NETC_RX_IRQ`
+  says; only the MRU was never initialised. Now (`ASI_S32Z2_NETC_IRQ`, on):
+  `Mru_Ip_Init` plus `RTU_MRU0_INT0` at GIC priority 2; the RX ring
+  callback and the (wrapped) TX callback only notify the poll thread, which
+  waits on the notification with a 10 ms fallback, so receive, re-arm and
+  TX confirmation stay in task context under eth_port.c's locking. NXP's
+  own IRQ path was not taken: it calls `netif->input` from the ISR and goes
+  back to the zero-copy pbufs 7be33fa removed.
+  - Idle ping RTT 0.9 ms -> 0.3-0.5 ms (200 pings, no loss). Three closed
+    loops arrived; MPC + PID p50 70-72 ms (67-68 with the 1 ms poll: the
+    per-frame interrupt costs a little; coalescing is a follow-up).
+  - Seen: right after a run a ping took 65 ms, about one MPC solve: the
+    RX thread (priority 1) waits behind the control task (priority 7).
+    Priorities, not the wake-up, bound that.

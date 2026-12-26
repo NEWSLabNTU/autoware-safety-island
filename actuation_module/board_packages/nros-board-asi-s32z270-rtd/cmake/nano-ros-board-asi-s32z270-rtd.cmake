@@ -77,6 +77,10 @@ option(ASI_S32Z2_PBUF_TRACE
     "asi-s32z270-rtd: trace pbuf_coalesce / pbuf_free_callback in eth_port.c" OFF)
 # Measurement image: run nano-ros's kernel timing suite (c/timing_suite.c)
 # instead of the app, for the board's measured timing profile.
+# The NETC RX/TX interrupts (MSI-X through the RTU0 MRU) wake eth_port.c's
+# poll thread instead of a 1 ms sleep between ring sweeps (c/ethif_shim.c).
+option(ASI_S32Z2_NETC_IRQ
+    "asi-s32z270-rtd: wake the NETC poll thread from the RX/TX interrupt" ON)
 option(ASI_S32Z2_TIMING_SUITE
     "asi-s32z270-rtd: run nano-ros's kernel timing suite instead of the app" OFF)
 
@@ -205,8 +209,10 @@ set(_asi_s32ct_include "${_asi_stage}/s32ct-include")
 #                                      peripheral space is Device memory
 #   I_CACHE_ENABLE / D_CACHE_ENABLE    SystemInit enables the L1 caches (uncached
 #                                      the R52 ran the MPC cycle ~100x slower)
-#   ETH_43_NETC_RX_IRQ_ENABLED=STD_OFF NETC RX in poll mode, in the driver AND
-#                                      eth_port.c (no RX MSI-X to the R52 GIC)
+#   ETH_43_NETC_RX_IRQ_ENABLED=STD_OFF the driver and eth_port.c receive in
+#                                      eth_port.c's thread, never in the ISR;
+#                                      ASI_S32Z2_NETC_IRQ wakes that thread
+#                                      from the RX/TX MSI-X (through the MRU)
 add_compile_definitions(
     S32Z27=1 CPU_CORTEX_R52=1 RTU_R52 USING_RTD=1
     ENABLE_FPU=1 MPU_ENABLE=1 I_CACHE_ENABLE=1 D_CACHE_ENABLE=1
@@ -285,7 +291,10 @@ list(APPEND _asi_rtd_src
     "${_asi_rtd_Rte}/src/SchM_Eth_43_NETC.c"
     "${_asi_rtd_Rte}/src/SchM_EthSwt_43_NETC.c"
     "${_asi_rtd_Rte}/src/SchM_Mcu.c"
-    "${_asi_rtd_Rte}/src/SchM_Port.c")
+    "${_asi_rtd_Rte}/src/SchM_Port.c"
+    # The MRU, which turns the NETC's MSI-X writes into an interrupt.
+    "${_asi_rtd_Platform}/src/Mru_Ip.c"
+    "${_asi_rtd_Platform}/src/Mru_Ip_Irq.c")
 foreach(_f IN LISTS _asi_rtd_src)
     if(NOT EXISTS "${_f}")
         list(REMOVE_ITEM _asi_rtd_src "${_f}")
@@ -324,6 +333,9 @@ if(ASI_S32Z2_PBUF_TRACE)
 endif()
 if(ASI_S32Z2_ALL_TASKS_FPU)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/fpu_tasks.c")
+endif()
+if(ASI_S32Z2_NETC_IRQ)
+    target_compile_definitions(asi_s32z2_bsp PRIVATE ASI_S32Z2_NETC_IRQ=1)
 endif()
 if(ASI_S32Z2_TIMING_SUITE)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/timing_suite.c")
@@ -409,7 +421,9 @@ set(_asi_link_options
     # c/fpu_create_atomic.c: NXP's xTaskCreateFpu sets a task's FPU save-area
     # pointer only after the task may already have run; create with the
     # scheduler suspended.
-    "-Wl,--wrap=xTaskCreateFpu" "-Wl,--wrap=xTaskCreateStaticFpu")
+    "-Wl,--wrap=xTaskCreateFpu" "-Wl,--wrap=xTaskCreateStaticFpu"
+    # c/ethif_shim.c: the TX interrupt only wakes the poll thread.
+    "-Wl,--wrap=Eth_43_NETC_TxIrqCallback")
 if(ASI_S32Z2_ALL_TASKS_FPU)
     list(APPEND _asi_link_options "-Wl,--wrap=xTaskCreate")
 endif()

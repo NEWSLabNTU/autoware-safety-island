@@ -155,11 +155,18 @@ int nros_board_register_netif(const uint8_t mac[6], const uint8_t ip[4],
     // ethif_ethernetif_init -> ethif_low_level_init only sets the controller
     // ACTIVE and assumes the BD rings, SI and MAC are configured). Runs in this
     // task's context so the driver's OsIf timeout loops have a live tick.
-    // Eth_T_EnableIRQs() is deliberately not called: poll mode.
+    // RX is drained by eth_port.c's poll thread; with ASI_S32Z2_NETC_IRQ the NETC
+    // interrupts (through the MRU) wake it instead of a 1 ms sleep.
     printf("asi-s32z270-rtd: initialising NETC...\n");
     OsIf_Init(NULL_PTR);
     EthSwt_43_NETC_Init(NULL_PTR);
     Eth_43_NETC_Init(NULL_PTR);
+#ifdef ASI_S32Z2_NETC_IRQ
+    {
+        extern void asi_s32z2_netc_irq_init(void); /* c/ethif_shim.c */
+        asi_s32z2_netc_irq_init();
+    }
+#endif
     s32z2_enable_eth0_rx_clock();
     // Accept broadcast (and multicast) on SI0. The S32CT configuration leaves
     // SI0's multicast hash filter empty and the driver keeps lwIP's multicast
