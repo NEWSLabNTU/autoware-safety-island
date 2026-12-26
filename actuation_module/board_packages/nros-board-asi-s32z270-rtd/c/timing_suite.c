@@ -241,16 +241,19 @@ static void bench_interrupt(void) {
 static void bench_tick_handler(void) {
     struct stat s;
     stat_init(&s);
-    /* The loop's own step, with nothing interrupting it. */
+    /* The loop's own step, tick read included, with nothing interrupting
+     * it. (Two back-to-back counter reads alone are a few cycles at -O2,
+     * below the tick read the loop also makes, which would count every
+     * iteration as a gap.) */
     uint32_t step = UINT32_MAX;
     for (int i = 0; i < 1000; i++) {
         uint32_t a = cyc();
+        (void)xTaskGetTickCount();
         uint32_t b = cyc();
         if (b - a < step) {
             step = b - a;
         }
     }
-    /* The loop below also reads the tick count; give it room. */
     uint32_t threshold = step * 8 + 64;
     const TickType_t until = xTaskGetTickCount() + pdMS_TO_TICKS(TIMING_TICK_WINDOW_MS);
     uint32_t prev = cyc();
