@@ -82,7 +82,11 @@ echo "Phase 1b - nros configure --check"
 #   - the board re-ask (nano-ros issue 2866, closing 0772): the responder
 #     steps its time by +1000 s 15 s after its first answer, and the island,
 #     re-asking its board hook every 2 s (clock.board_resync_interval_ms),
-#     says "Stamp clock moved: +1000 s" once its stamps follow.
+#     says "Stamp clock moved: +1000 s" once its stamps follow. The island
+#     rounds the move to whole seconds, and the guest's clock and the first
+#     sync's latency put it within a second of the step (+999 s from
+#     nros-nightly-2026-12-27.2 on, whose ARMv8-R platform clock reads the
+#     generic timer), so 999 to 1001 s pass.
 # The S32Z270 hardware image ([image.s32z2], the island's board
 # asi-s32z270-rtd) needs the NXP software, which CI never has. Its link-only
 # twin builds the same controller for the same Cortex-R52 on nano-ros's
@@ -109,8 +113,14 @@ trap 'kill "${SNTP_PID}" 2>/dev/null || true' EXIT
     --expect "sched task priority set sched_task=\`control\`" \
     --expect "Supervision mode: si" \
     --expect "Control is skipped since input data is not ready." \
-    --expect "Stamp clock moved: +1000 s" )
+    --expect "Stamp clock moved: +" )
 kill "${SNTP_PID}" 2>/dev/null || true
+AN536_CONSOLE="${ROOT_DIR}/actuation_module/build/nros/run/controller_bringup_an536/console.log"
+if ! grep -Eq 'Stamp clock moved: \+(999|1000|1001) s' "${AN536_CONSOLE}"; then
+    echo "AN536 smoke: the stamp clock did not move by the responder's +1000 s step:" >&2
+    grep 'Stamp clock moved' "${AN536_CONSOLE}" >&2 || true
+    exit 1
+fi
 echo "AN536 smoke OK: R52 boot + lwIP + controller markers + control-loop spin"
 
 # The test programs, each a nano-ros component (src/asi_tests) launched by
