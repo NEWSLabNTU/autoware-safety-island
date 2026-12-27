@@ -643,3 +643,18 @@ flash until E6, which needs the user's go-ahead.
     nano-ros assigns no priority to a driver thread; filed as #7902 (a
     producer band "below its transport consumers"), reason beside the
     setting in lwipopts.h.
+- E13. Executor timing probe (2026-12-27, nros-nightly-2026-12-27, RAM runs).
+  `ASI_S32Z2_TIMING_PROBE` (off) with
+  `-DNROS_EXTRA_CPP_FEATURES=pass-timing-probe` gives nano-ros's
+  pass-timing probe the raw 32-bit PMCCNTR at 800 MHz (`c/timing_probe.c`)
+  and prints its `NROS_TIMING_V1` table every 60 s, each followed by the app
+  task's stack peak and the heap's. Over three closed loops (135500 passes):
+  monitor check 252-5700 cycles (0.3-7.1 us), end-of-pass chores at 8 of 11
+  entries 3906-14396 cycles (4.9-18 us), `counter_bits 32`, `wrap_safe 1`.
+  Peaks over a whole drive: app task stack 26260 of 65536 bytes (the 30 s
+  line says 13284: the drive had not started), heap 1528144 of 2359808.
+  - Open: 2 of 9 closed loops on the probe image latched SI_STOP
+    ("trajectory arrived 1.0 s ago") 2-5 s into the third run; 0 of 12
+    without the probe, and the same image later passed 3 of 3. MRU interrupts
+    stayed at ~184/s (no storm). Not reproduced on demand; watched on the
+    next pin.

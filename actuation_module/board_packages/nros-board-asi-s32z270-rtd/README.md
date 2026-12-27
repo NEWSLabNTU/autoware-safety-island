@@ -75,6 +75,7 @@ measured `[timing.profiles.<name>]` table. The kernel and the suite compile at
 | `c/board_entry.c` | `main()` and the app task (nano-ros's C entry, over the UART) |
 | `c/fpu_tasks.c` | gives every `xTaskCreate` task an FPU context, created with the scheduler suspended so NXP's `xTaskCreateFpu` sets its save area before it can run |
 | `c/timing_suite.c` | nano-ros's kernel timing suite, built with `ASI_S32Z2_TIMING_SUITE` |
+| `c/timing_probe.c` | the PMU cycle counter for nano-ros's executor timing probe, and its report every 60 s, built with `ASI_S32Z2_TIMING_PROBE` |
 | `c/board_s32z2.c` | clocks, pins, the LINFLEXD9 console, newlib, FreeRTOS hooks, the heap |
 | `c/s32z2_netif.c`, `c/ethif_shim.c` | the NETC netif for nano-ros's network glue |
 | `c/cp15_arm.S` | ARM-mode CP15/GIC helpers (NXP's are Thumb and do not interwork), IRQ and undef vectors to the port |

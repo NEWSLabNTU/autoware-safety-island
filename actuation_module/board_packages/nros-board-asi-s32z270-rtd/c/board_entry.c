@@ -47,6 +47,9 @@ extern void app_main(void);
 /* c/timing_suite.c, linked only when ASI_S32Z2_TIMING_SUITE is ON: the image
  * then runs nano-ros's kernel timing suite instead of the app. */
 extern void asi_s32z2_timing_suite_start(void) __attribute__((weak));
+/* c/timing_probe.c, linked only when ASI_S32Z2_TIMING_PROBE is ON: gives
+ * nano-ros's executor timing probe the PMU cycle counter. */
+extern void asi_s32z2_timing_probe_start(void) __attribute__((weak));
 
 /* `<rclc/detail/app_main.h>`'s void shim reports the app's status here; it
  * must be strong in this object, beside the call to app_main (nano-ros issue
@@ -150,12 +153,12 @@ static void seed_platform_rng(const uint8_t ip[4], const uint8_t mac[6]) {
 extern size_t nros_platform_heap_total_bytes(void);
 static TaskHandle_t s_app_task;
 
-static void report_peaks(void) {
-    static bool reported;
-    if (reported || s_app_task == NULL) {
+// Also called by c/timing_probe.c with each timing report, so a measurement
+// image states the peaks over the whole run, not only the first 30 s.
+void asi_s32z2_print_peaks(void) {
+    if (s_app_task == NULL) {
         return;
     }
-    reported = true;
     const uint32_t stack_total = NROS_APP_CONFIG.scheduling.app_stack_bytes;
     const uint32_t stack_free =
         (uint32_t)uxTaskGetStackHighWaterMark(s_app_task) * (uint32_t)sizeof(StackType_t);
@@ -164,6 +167,15 @@ static void report_peaks(void) {
     printf("nros: app task stack peak %lu of %lu bytes; heap peak %lu of %lu bytes\n",
            (unsigned long)(stack_total - stack_free), (unsigned long)stack_total,
            (unsigned long)(heap_total - heap_free), (unsigned long)heap_total);
+}
+
+static void report_peaks(void) {
+    static bool reported;
+    if (reported) {
+        return;
+    }
+    reported = true;
+    asi_s32z2_print_peaks();
 }
 
 static void peaks_task_entry(void *arg) {
@@ -206,6 +218,10 @@ static void app_task_entry(void *arg) {
 
     zpico_set_task_config(clamp_prio(NROS_APP_CONFIG.scheduling.rx_priority),
                           NROS_APP_CONFIG.scheduling.rx_stack_bytes);
+
+    if (asi_s32z2_timing_probe_start != NULL) {
+        asi_s32z2_timing_probe_start();
+    }
 
     app_main();
 

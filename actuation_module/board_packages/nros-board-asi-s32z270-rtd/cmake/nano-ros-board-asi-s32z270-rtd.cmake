@@ -84,6 +84,12 @@ option(ASI_S32Z2_NETC_IRQ
     "asi-s32z270-rtd: wake the NETC poll thread from the RX/TX interrupt" ON)
 option(ASI_S32Z2_TIMING_SUITE
     "asi-s32z270-rtd: run nano-ros's kernel timing suite instead of the app" OFF)
+# Measurement image: nano-ros's executor timing probe on the PMU cycle counter
+# (c/timing_probe.c), its table printed every 60 s. Build it with
+# -DNROS_EXTRA_CPP_FEATURES=pass-timing-probe too, or the probe is not built
+# in and the board says so at boot.
+option(ASI_S32Z2_TIMING_PROBE
+    "asi-s32z270-rtd: feed nano-ros's executor timing probe the PMU cycle counter" OFF)
 
 # ---- The NXP software -------------------------------------------------------
 set(_asi_nxp_doc "documentation/roadmap/phase-16-s32z2-board-package.md, \"Getting the NXP software\"")
@@ -344,6 +350,9 @@ if(ASI_S32Z2_NETC_IRQ)
 endif()
 if(ASI_S32Z2_TIMING_SUITE)
     target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/timing_suite.c")
+endif()
+if(ASI_S32Z2_TIMING_PROBE)
+    target_sources(asi_s32z2_bsp PRIVATE "${_asi_pkg}/c/timing_probe.c")
 endif()
 target_include_directories(asi_s32z2_bsp PRIVATE
     ${NROS_FREERTOS_INCLUDES}
