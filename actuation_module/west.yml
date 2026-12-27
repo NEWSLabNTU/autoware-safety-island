@@ -29,7 +29,14 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-20: 20b8e480a3, the dated nightly nros-nightly-2026-12-20
+    # ON main, 2026-12-27: 9d9ee890ef, the dated nightly nros-nightly-2026-12-27
+    # (520 commits past 20b8e480a3). Brings the FPU save area set before an
+    # FPU task can run (#7867, 67279bcded), the FreeRTOS back edge naming the
+    # runtime archive so Cyclone's configure has no cycle (#7870, 53bfaedb93),
+    # and the timing probe's C/C++ cycle reader with an on-demand report
+    # (#7905, c4b64c4f27).
+    #
+    # Before that, ON main, 2026-12-20: 20b8e480a3, the dated nightly nros-nightly-2026-12-20
     # (200 commits past 9f7dfa6885). Brings s32z270-freertos's lwIP live-graph
     # sizing only for a Cyclone image (#7188, 82392a103e), the CR52 GIC port's
     # FPU context for every task and lwIP's netconn semaphore off its TLS slot
@@ -444,7 +451,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 20b8e480a32590fd95e3b9f4a15ab53863a6c984
+      revision: 9d9ee890efa00efb89e4c969c19f1b91cc1c4651
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
