@@ -79,6 +79,7 @@ measured `[timing.profiles.<name>]` table. The kernel and the suite compile at
 | `c/board_s32z2.c` | clocks, pins, the LINFLEXD9 console, newlib, FreeRTOS hooks, the heap |
 | `c/s32z2_netif.c`, `c/ethif_shim.c` | the NETC netif for nano-ros's network glue |
 | `c/cp15_arm.S` | ARM-mode CP15/GIC helpers (NXP's are Thumb and do not interwork), IRQ and undef vectors to the port |
+| `c/cntfrq_reset.S` | the image's `Reset_Handler`: writes CNTFRQ (8 MHz) at EL2, then NXP's handler |
 | `c/operator_new.cpp` | C++ allocation on the heap_4 pool |
 | `ld/` | INSERT fragments for NXP's `linker_ram_r52.ld` |
 | `vendor_patched/` | `port.c.patch` (CPSR on solicited resume), `eth_port.c.patch` (poll mode) |

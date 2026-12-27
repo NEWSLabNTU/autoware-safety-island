@@ -202,8 +202,17 @@ static void app_task_entry(void *arg) {
             vTaskDelay(portMAX_DELAY);
         }
     }
-    // Let the tcpip thread and the netif settle.
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    // Let the tcpip thread and the netif settle; the generic timer's count
+    // over that wait is stated once stdout is unbuffered, below.
+    uint64_t cntpct0, cntpct1;
+    {
+        uint32_t lo, hi;
+        __asm__ volatile("isb; mrrc p15, 0, %0, %1, c14" : "=r"(lo), "=r"(hi));
+        cntpct0 = ((uint64_t)hi << 32) | lo;
+        vTaskDelay(pdMS_TO_TICKS(2000));
+        __asm__ volatile("isb; mrrc p15, 0, %0, %1, c14" : "=r"(lo), "=r"(hi));
+        cntpct1 = ((uint64_t)hi << 32) | lo;
+    }
     asi_s32z2_console_puts("asi-s32z270-rtd: network ready\n");
 
     nros_freertos_create_task(poll_task_entry, "poll", 256, 0,
@@ -211,6 +220,21 @@ static void app_task_entry(void *arg) {
     nros_freertos_create_task(peaks_task_entry, "peaks", 1024, 0, 1);
 
     setvbuf(stdout, NULL, _IONBF, 0);
+    {
+        // c/cntfrq_reset.S writes CNTFRQ; nano-ros's platform clock reads
+        // CNTPCT at it (nano-ros #7983).
+        // c/cntfrq_reset.S states the reset divider as a constant (CFG_CNTDV
+        // cannot be read at EL2); check it against the register here.
+        uint32_t frq;
+        __asm__ volatile("mrc p15, 0, %0, c14, c0, 0" : "=r"(frq));
+        const uint32_t cntdv = *(volatile uint32_t *)(0x76120000u + 0x10u) & 7u; /* RTU0 GPR CFG_CNTDV */
+        const uint32_t expect = (uint32_t)configCPU_CLOCK_HZ / (cntdv + 1u);
+        printf("asi-s32z270-rtd: generic timer CNTFRQ %lu Hz (CFG_CNTDV %lu: %lu Hz), "
+               "CNTPCT %lu counts per 1 s of ticks%s\n",
+               (unsigned long)frq, (unsigned long)cntdv, (unsigned long)expect,
+               (unsigned long)((cntpct1 - cntpct0) / 2u),
+               frq == expect ? "" : " -- MISMATCH: nano-ros's clock runs at the wrong rate");
+    }
     nros_platform_register_log_writer(board_log_writer, NULL);
     // The wall clock's boot point: after the network (an SNTP-backed board
     // clock needs it) and after the log writer (the verdict goes through it).

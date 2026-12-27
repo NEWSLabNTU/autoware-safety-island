@@ -658,3 +658,17 @@ flash until E6, which needs the user's go-ahead.
     without the probe, and the same image later passed 3 of 3. MRU interrupts
     stayed at ~184/s (no storm). Not reproduced on demand; watched on the
     next pin.
+- E14. The generic timer's frequency (2026-12-27, nano-ros #7983). From
+  nros-nightly-2026-12-27.2 nano-ros's ARMv8-R platform clock reads CNTPCT at
+  CNTFRQ, but nothing in NXP's startup writes CNTFRQ, so it read 0 and the
+  clock fell back to the 1 ms tick. The timer counts the 40 MHz system counter
+  divided by RTU_GPR CFG_CNTDV + 1 (4 at reset: 8 MHz; NXP's generic_timer.c
+  computes its tick the same way). CNTFRQ is writable only at EL2, and
+  CFG_CNTDV data-aborts when read at EL2 (single-stepped over JTAG), so
+  `c/cntfrq_reset.S` is the image's Reset_Handler and writes the reset value,
+  8 MHz, before branching to NXP's handler (renamed by a define on startup.s,
+  so the vector, ENTRY, a JTAG load and the QSPI stub all run it). At EL1 the
+  board reads CFG_CNTDV and prints both: "CNTFRQ 8000000 Hz (CFG_CNTDV 4:
+  8000000 Hz), CNTPCT 7999449 counts per 1 s of ticks". 3/3 closed loops,
+  MPC p50 62 ms, MPC+PID p50 69 ms, max 110 ms; the island's timings now
+  resolve below a millisecond.

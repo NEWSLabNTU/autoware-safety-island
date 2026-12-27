@@ -282,6 +282,14 @@ set(_asi_startup_asm
     "${_asi_startup}/exceptions_stack.s")
 set_source_files_properties(${_asi_startup_asm} "${_asi_pkg}/c/cp15_arm.S"
     PROPERTIES COMPILE_OPTIONS "-x;assembler-with-cpp")
+# c/cntfrq_reset.S is the image's Reset_Handler: it writes CNTFRQ at EL2
+# (nothing in NXP's startup does, so nano-ros's generic-timer clock fell back
+# to the 1 ms tick, nano-ros #7983) and branches to NXP's handler, renamed
+# here so every entry path (vector, ENTRY, JTAG load, QSPI stub) runs it.
+set_source_files_properties("${_asi_startup}/startup.s"
+    PROPERTIES COMPILE_DEFINITIONS "Reset_Handler=asi_nxp_reset_handler")
+set_source_files_properties("${_asi_pkg}/c/cntfrq_reset.S"
+    PROPERTIES COMPILE_OPTIONS "-x;assembler-with-cpp")
 
 file(GLOB _asi_generated_src
     "${S32CT_GENERATED_DIR}/generate/src/*.c"
@@ -321,6 +329,7 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_stage}/eth_port/eth_port.c"
     "${FREERTOS_DIR}/generic_timer.c"
     "${_asi_pkg}/c/cp15_arm.S"
+    "${_asi_pkg}/c/cntfrq_reset.S"
     "${_asi_pkg}/c/board_s32z2.c"
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
