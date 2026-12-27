@@ -602,6 +602,14 @@ flash until E6, which needs the user's go-ahead.
     Both `ASI_S32Z2_C_OPT` and `ASI_S32Z2_LWIP_C_OPT` now default to -O2.
     Three closed loops with everything at -O2 arrived; MPC + PID p50
     67 ms (77 ms at -O0), max 104 ms.
+  - nano-ros fixed its own task creation (#7867, in nros-nightly-2026-12-27):
+    sched and level tasks, the task glue and lwIP's `sys_thread_new` (the
+    island's SNTP task) now create with the scheduler suspended. The island's
+    wrap shrank to what nano-ros does not create: `c/fpu_tasks.c`'s
+    `xTaskCreate` route (Cyclone DDS's `ddsrt_thread_create`, the board's
+    diagnostic tasks) suspends the scheduler itself, and the link-wide
+    `xTaskCreateFpu` wrap and `c/fpu_create_atomic.c` are gone. The FreeRTOS
+    timer task is created static before the scheduler starts and needs neither.
   - The kernel-only timing suite at -O2: release 2, scheduling 3,
     context switch 4, tick handler 3, interrupt 4 us (nano-ros #7830).
 - E12. NETC interrupts wake the RX thread (2026-12-26, RAM runs). eth_port.c's

@@ -14,6 +14,16 @@
 // those tasks a context too. xTaskCreateFpu calls xTaskCreate itself; the
 // re-entry flag sends that inner call to the real function.
 //
+// NXP's xTaskCreateFpu sets the new task's lazy-FPU save area (TLS slot 0)
+// only after xTaskCreate returns, from the task's CURRENT top of stack. A task
+// created above its creator's priority has already run by then, so the slot
+// points into its live stack and each FPU save (272 bytes) overwrites its
+// frames; at -O2 that crashed the island (phase 16 E11). The create therefore
+// runs with the scheduler suspended. nano-ros does the same for the tasks it
+// creates (nano-ros #7867: sched and level tasks, the task glue, lwIP's
+// sys_thread_new); this wrapper covers the other plain xTaskCreate callers,
+// Cyclone DDS's ddsrt_thread_create and the board's diagnostic tasks.
+//
 // Task creation is assumed not to race (it happens at start-up and from one
 // task at a time); the flag is not locked.
 
@@ -37,9 +47,16 @@ BaseType_t __wrap_xTaskCreate(TaskFunction_t pxTaskCode, const char *const pcNam
         return __real_xTaskCreate(pxTaskCode, pcName, usStackDepth, pvParameters, uxPriority,
                                   pxCreatedTask);
     }
+    const int suspended = xTaskGetSchedulerState() == taskSCHEDULER_RUNNING;
+    if (suspended) {
+        vTaskSuspendAll();
+    }
     s_in_fpu_create = 1;
     const BaseType_t r =
         xTaskCreateFpu(pxTaskCode, pcName, usStackDepth, pvParameters, uxPriority, pxCreatedTask);
     s_in_fpu_create = 0;
+    if (suspended) {
+        (void)xTaskResumeAll();
+    }
     return r;
 }

@@ -48,7 +48,8 @@
 # cause was NXP's xTaskCreateFpu, which set a task's FPU save-area pointer
 # only after the task could already have run, so tcpip_thread's lazy FPU
 # saves overwrote its own stack; lwIP at -O0 never used the FPU and hid it.
-# c/fpu_create_atomic.c fixes it (phase 16 E11). Change either level only
+# nano-ros creates its own tasks with the scheduler suspended (#7867), and
+# c/fpu_tasks.c does the same for every other task (phase 16 E11). Change either level only
 # together with a closed-loop hardware run.
 
 if(DEFINED _ASI_BOARD_S32Z270_RTD_INCLUDED)
@@ -317,7 +318,6 @@ add_library(asi_s32z2_bsp OBJECT
     "${_asi_pkg}/c/board_s32z2.c"
     "${_asi_pkg}/c/s32z2_netif.c"
     "${_asi_pkg}/c/ethif_shim.c"
-    "${_asi_pkg}/c/fpu_create_atomic.c"
     "${_asi_pkg}/c/operator_new.cpp")
 # freertos_config carries the image's FreeRTOS settings, among them
 # NROS_FREERTOS_HEAP_KB from [image.<id>.knobs.memory] heap_bytes (nano-ros
@@ -423,10 +423,6 @@ set(_asi_link_options
     "-Wl,--wrap=read_ICC_CTLR" "-Wl,--wrap=write_ICC_CTLR"
     "-Wl,--wrap=write_IMP_CSCTLR" "-Wl,--wrap=write_CSSELR" "-Wl,--wrap=read_CCSIDR"
     "-Wl,--wrap=write_DCISW" "-Wl,--wrap=write_ICIALLU"
-    # c/fpu_create_atomic.c: NXP's xTaskCreateFpu sets a task's FPU save-area
-    # pointer only after the task may already have run; create with the
-    # scheduler suspended.
-    "-Wl,--wrap=xTaskCreateFpu" "-Wl,--wrap=xTaskCreateStaticFpu"
     # c/ethif_shim.c: the TX interrupt only wakes the poll thread.
     "-Wl,--wrap=Eth_43_NETC_TxIrqCallback")
 if(ASI_S32Z2_ALL_TASKS_FPU)
