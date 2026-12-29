@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           tc="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' modules/nros/rust-toolchain.toml)"
-          rustup toolchain install "${tc}" --profile minimal
+          rustup toolchain install "${tc}" --profile minimal --component llvm-tools
           for t in aarch64-unknown-none armv7r-none-eabihf; do
             rustup target add --toolchain "${tc}" "${t}"
             rustup target add "${t}"

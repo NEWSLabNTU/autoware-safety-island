@@ -29,7 +29,16 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-27: abc303e3ee, the dated nightly nros-nightly-2026-12-27.2
+    # ON main, 2026-12-29: 13fac78c18, the dated nightly nros-nightly-2026-12-29
+    # (95 commits past abc303e3ee). Brings the stack-floor walk measuring the
+    # island's images: an installed SDK pins its Rust toolchain (#8004,
+    # 80498bea74), the walk reaches the R52 image's own code through its
+    # OBJECT libraries and finds a vector table folded into .text (#8007,
+    # 71b7779e2e, 6ab1bd0c2e), and C++ TUs typed (#8036, a4f732f242); and
+    # four build-log warnings quieted plus cargo given make's jobserver
+    # (#8005, e0f13084dc, cf398c1105).
+    #
+    # Before that, ON main, 2026-12-27: abc303e3ee, the dated nightly nros-nightly-2026-12-27.2
     # (22 commits past nros-nightly-2026-12-27, 9384e34ae5, which is 520 past
     # 20b8e480a3). Brings the TLSF heap above 4 MiB (#7883, 5a3f5e0ea7), and
     # from 9384e34ae5 the FPU save area set before an
@@ -453,7 +462,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: abc303e3eeeaed0c555a854c69a03c347d42cf89
+      revision: 13fac78c1890d77e60ac92e01c77f71b2106989f
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract
