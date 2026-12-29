@@ -1,5 +1,5 @@
 # The dated nano-ros nightly whose tag
-# (nros-nightly-2026-12-27.2 = 0de88da536) is modules/nros, so
+# (nros-nightly-2026-12-27.2 = abc303e3ee) is modules/nros, so
 # scripts/nros-cli.sh takes the prebuilt CLI, installed with that commit's
 # install.sh --version. Never the rolling `nros-nightly`: its assets are
 # replaced every night. Nightlies are deleted after about 30 days; move

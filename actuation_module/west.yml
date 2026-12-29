@@ -29,10 +29,10 @@ manifest:
     # discovered by the Zephyr module crawler.
     # LOCKSTEP: this revision must equal the modules/nros git submodule pointer.
     #
-    # ON main, 2026-12-27: 0de88da536, the dated nightly nros-nightly-2026-12-27.2
-    # (22 commits past nros-nightly-2026-12-27, 9d9ee890ef, which is 520 past
+    # ON main, 2026-12-27: abc303e3ee, the dated nightly nros-nightly-2026-12-27.2
+    # (22 commits past nros-nightly-2026-12-27, 9384e34ae5, which is 520 past
     # 20b8e480a3). Brings the TLSF heap above 4 MiB (#7883, 5a3f5e0ea7), and
-    # from 9d9ee890ef the FPU save area set before an
+    # from 9384e34ae5 the FPU save area set before an
     # FPU task can run (#7867, 67279bcded), the FreeRTOS back edge naming the
     # runtime archive so Cyclone's configure has no cycle (#7870, 53bfaedb93),
     # and the timing probe's C/C++ cycle reader with an on-demand report
@@ -410,7 +410,7 @@ manifest:
     # also on NROS_EXTRA_BOARD_PATH is one board; the S32Z270 Zephyr build).
     #
     # Before that, ON main, 2026-11-13: c229eae090, 1393 commits past 4fcc75d413 (main
-    # 0a4cfcc063 plus nano-ros PRs 3640 and 3642, both found on this port).
+    # 9aa22eb514 plus nano-ros PRs 3640 and 3642, both found on this port).
     # Moves across phase-530 (`nros configure` replaces `nros sync`; every
     # hooked host configure runs it), phase-536 (tiers are sched tasks),
     # RFC-0121 D2 (a system.toml lives only in a bringup) and the stricter
@@ -453,7 +453,7 @@ manifest:
     #
     - name: nano-ros
       remote: newslab
-      revision: 0de88da5366f4dd2d722cd366c91d9af3b400a20
+      revision: abc303e3eeeaed0c555a854c69a03c347d42cf89
       path: modules/nros
       import: false
     # Pinned to v3.7.0 (LTS) to match nano-ros's board contract

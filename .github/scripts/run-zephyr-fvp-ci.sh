@@ -172,7 +172,7 @@ nros_cli_select
 nros_provision fvp-aemv8r-smp:cyclonedds linux:cyclonedds linux:zenoh
 
 # nano-ros's Zephyr 3.7 patch set, applied to this west workspace (zephyr/ and
-# modules/lang/rust). Since nano-ros 0a4cfcc063 a Rust image refuses to
+# modules/lang/rust). Since nano-ros 9aa22eb514 a Rust image refuses to
 # configure when zephyr-lang-rust lacks its hunks ("missing nano-ros patch
 # hunks": board facts, issue 2185; staticlib-only LTO, issue 2407). This is
 # step (b) of `nros setup board fvp-aemv8r-smp`, which bootstrap-asi.sh runs
