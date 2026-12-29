@@ -39,14 +39,19 @@ nros_cli_select() {
   local tag="nros-${version}" tag_commit head_commit
   tag_commit="$(git -C "${nros_repo}" rev-parse -q --verify "refs/tags/${tag}^{commit}" 2>/dev/null || true)"
   if [ -z "${tag_commit}" ]; then
-    # A narrow clone (west, CI) may lack the tag; fetch just that one.
-    git -C "${nros_repo}" fetch -q --no-tags origin \
-      "refs/tags/${tag}:refs/tags/${tag}" 2>/dev/null || true
+    # A narrow clone (west, CI) may lack the tag; fetch just that one, from
+    # whichever remote the checkout has: `origin` for a submodule clone,
+    # `newslab` for .github/scripts/ensure-nros-checkout.sh's.
+    local remote
+    for remote in $(git -C "${nros_repo}" remote 2>/dev/null); do
+      git -C "${nros_repo}" fetch -q --no-tags --force "${remote}" \
+        "refs/tags/${tag}:refs/tags/${tag}" 2>/dev/null && break
+    done
     tag_commit="$(git -C "${nros_repo}" rev-parse -q --verify "refs/tags/${tag}^{commit}" 2>/dev/null || true)"
   fi
   head_commit="$(git -C "${nros_repo}" rev-parse HEAD 2>/dev/null || true)"
   if [ -z "${tag_commit}" ]; then
-    echo "nros-cli: no tag ${tag} in modules/nros (and none on its origin)." >&2
+    echo "nros-cli: no tag ${tag} in modules/nros (and none on its remotes)." >&2
     return 1
   fi
   if [ "${tag_commit}" != "${head_commit}" ]; then
