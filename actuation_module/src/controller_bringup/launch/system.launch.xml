@@ -62,14 +62,24 @@
        traj_resample_dist 0.1 m, curvature smoothing 15 / 15 points).
        launch/system.contract.yaml derives the control timer's rate from
        ctrl_period. The S32Z image ([image.s32z2] in system.toml) binds a
-       0.25 s period and a 0.5 m / 3 / 3 path: at 800 MHz one MPC + PID
-       cycle takes 87-139 ms there, so a 30 ms timer overruns every cycle,
+       0.18 s period and a 0.5 m / 3 / 3 path: at 800 MHz one MPC + PID
+       cycle takes 70-110 ms there, so a 30 ms timer overruns every cycle,
        starves the input subscriptions, and supervision stops on stale
-       odometry (phase 16, E8). -->
+       odometry (phase 16, E8).
+       The MPC's steering-command and error-derivative filters are
+       second-order Butterworth filters discretized at ctrl_period by the
+       bilinear transform, valid only for a cutoff below the Nyquist
+       frequency 0.5 / ctrl_period. Stock Autoware's 10 Hz is 0.6 of Nyquist
+       at 0.03 s but above it at the S32Z's periods, where the filter is
+       unstable (a pole at |z| = 2.26 at 0.18 s), so an image with a long
+       period binds lower cutoffs with it; the controller refuses to start
+       otherwise. -->
   <arg name="ctrl_period" default="0.03"/>
   <arg name="traj_resample_dist" default="0.1"/>
   <arg name="curvature_smoothing_num_traj" default="15"/>
   <arg name="curvature_smoothing_num_ref_steer" default="15"/>
+  <arg name="steering_lpf_cutoff_hz" default="10.0"/>
+  <arg name="error_deriv_lpf_cutoff_hz" default="10.0"/>
 
   <node pkg="controller_pkg" exec="controller" name="controller">
     <!-- Every other parameter's value, as upstream Autoware's param files
@@ -93,6 +103,8 @@
     <param name="traj_resample_dist" value="$(var traj_resample_dist)"/>
     <param name="curvature_smoothing_num_traj" value="$(var curvature_smoothing_num_traj)"/>
     <param name="curvature_smoothing_num_ref_steer" value="$(var curvature_smoothing_num_ref_steer)"/>
+    <param name="steering_lpf_cutoff_hz" value="$(var steering_lpf_cutoff_hz)"/>
+    <param name="error_deriv_lpf_cutoff_hz" value="$(var error_deriv_lpf_cutoff_hz)"/>
 
     <!-- I3 subscriptions (5) — from= MUST match node_identity.hpp exactly. -->
     <remap from="/vehicle/status/steering_status" to="/vehicle/status/steering_status"/>

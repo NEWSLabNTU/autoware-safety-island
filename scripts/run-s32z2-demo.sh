@@ -24,7 +24,7 @@
 #   BOARD_IP                     board address for the ping preflight (192.168.0.105)
 #   PROBE_SECONDS                timing window (default 90)
 #   PERIOD_MS                    the image's control period, for the probe (default
-#                                250: [image.s32z2] binds ctrl_period 0.25 s; the
+#                                180: [image.s32z2] binds ctrl_period 0.18 s; the
 #                                zephyr-s32z image keeps the stock 30)
 #   CONSOLE_LOG                  board console capture; the island's CYCLE and
 #                                timer warnings are copied from it if set
@@ -112,7 +112,7 @@ start_probe() {
   docker cp "${ROOT}/scripts/island-timing-probe.py" \
     "${AUTOWARE_CTR}:/tmp/island-timing-probe.py" >/dev/null
   say "timing probe: ${PROBE_SECONDS} s on domain 2 → ${PROBE_OUT}"
-  in_autoware_d2 "python3 /tmp/island-timing-probe.py --seconds ${PROBE_SECONDS} --period-ms ${PERIOD_MS:-250} \
+  in_autoware_d2 "python3 /tmp/island-timing-probe.py --seconds ${PROBE_SECONDS} --period-ms ${PERIOD_MS:-180} \
     --csv /tmp/island-solve.csv" > "${PROBE_OUT}" 2>&1 &
   PROBE_PID=$!
 }
@@ -167,4 +167,4 @@ if [[ "${ISLAND_LOG}" != /dev/null ]]; then
 fi
 echo "${HZ_OUT}" | grep -q "average rate" || \
   die "no control_cmd on domain 1 — bridge: docker logs demo-safety-island-bridge-1"
-say "CLOSED LOOP OK (rate above; declared period ${PERIOD_MS:-250} ms). Stop: scripts/run-s32z2-demo.sh --down"
+say "CLOSED LOOP OK (rate above; declared period ${PERIOD_MS:-180} ms). Stop: scripts/run-s32z2-demo.sh --down"

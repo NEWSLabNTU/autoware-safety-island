@@ -70,44 +70,22 @@ name  = "controller"
 # 100-140 ms stalls against the 30 ms timer.
 group_tasks = { control = "control" }
 
-# The control tier. RAW per-platform priorities (nano-ros issue-0623 rule:
-# tier and transport priorities are different units — keep the tier above
-# the app-default task, and verify boot's report_tiers_above_transport).
+# The control tier. No platform sub-tables: nano-ros allocates its priority
+# from each platform's priority plan and the contract, so the tier lands
+# below the transport it needs (FreeRTOS: 3, under the transport, lwIP's
+# tcpip_thread and the timer task at 4). The hand-set FreeRTOS priority 7
+# put it above all of them: on the S32Z, where one MPC + PID cycle takes
+# 70-110 ms, the receive path starved behind it, trajectory fragments were
+# lost, and supervision latched SI_STOP on a stale trajectory once per
+# planning-simulator drive within seconds of engaging (0 of 3 drives reached
+# the goal at 0.18 s; 3 of 3 with the allocated 3).
 [tasks.control]
 class = "real_time"
 # No `spin_period`: nano-ros derives it from the control timer's rate in
 # launch/system.contract.yaml (1 / ctrl_period: 33.333 Hz at the launch
-# file's default 0.03 s, 4 Hz on the S32Z image). The period is the spin loop's idle park timeout and the bound of
+# file's default 0.03 s, 5.6 Hz on the S32Z image). The period is the spin loop's idle park timeout and the bound of
 # the `release-jitter-runtime` rule; a 5 ms grid the task had no work on was
 # missed by 6-9 ms on QEMU's mps3-an536 on every boot.
-[tasks.control.freertos]
-# freertos-posix board: configMAX_PRIORITIES = 10; app task default sits
-# lower. RAW FreeRTOS priority.
-priority = 7
-[tasks.control.posix]
-priority = 80
-[tasks.control.zephyr]
-# RAW Zephyr preemptive priority (lower number = higher priority).
-#
-# 9, not 5. nano-ros RFC-0079 allocated the Zephyr priority bands: the DDS
-# transport sits at 7 and the tier pool is [8, 14], so 5 was ABOVE the
-# transport — the control tier could preempt the very transport it depends on
-# to receive trajectories and publish commands. That was recorded upstream as
-# a COLLIDES violation and closed in nano-ros's own bringups by moving 5 -> 9
-# (`feat(RFC-0079): Zephyr's four violations closed`, pin 957c2b3ed); this
-# consumer bringup had to follow.
-#
-# 9 keeps the tier inside the resolved pool and still more urgent than a
-# `low` tier at 10. Zephyr's band is DERIVED, so the pool is a property of
-# THIS image's .config rather than of the port.
-#
-# The single declared tier is the boot tier, which nano-ros runs on the
-# CALLING thread rather than a spawned one (entry_tiers.rs: "the boot thread
-# runs tiers[0] itself"), so this value lands on `main` via
-# k_thread_priority_set(). Note Zephyr 3.7 has no tracing hook in
-# z_impl_k_thread_priority_set(), so the change does not appear in a CTF
-# capture — see documentation/design/upstream-zephyr-issues.md issue 4.
-priority = 9
 
 # Images (nano-ros phase-486 W8 retired `[deploy.<t>]`; each target is now an
 # `[image.<id>]` row naming a nano-ros BOARD id). build.sh maps its flags to
@@ -489,11 +467,11 @@ device = "vcan0"
 [[model]]
 launch = "system.launch.xml"
 out    = "system_s32z2_model.yaml"
-args   = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
+args   = { ctrl_period = "0.18", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3", steering_lpf_cutoff_hz = "1.667", error_deriv_lpf_cutoff_hz = "1.667" }
 
 [image.linux-s32z2]
 board = "linux"
-args  = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
+args  = { ctrl_period = "0.18", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3", steering_lpf_cutoff_hz = "1.667", error_deriv_lpf_cutoff_hz = "1.667" }
 
 # Phase 16 -- NXP S32Z270 RTU0 (Cortex-R52) on FreeRTOS, the HARDWARE image:
 # the island's own board package asi-s32z270-rtd
@@ -535,8 +513,17 @@ knobs.clock.board_resync_interval_ms = 2000
 # 800 MHz, caches on) one MPC + PID cycle took ~200 ms at 0.1 m and 87-139 ms
 # at 0.5 m; a timer that overruns fires back to back and starves the input
 # subscriptions, so supervision latched SI_STOP within 0.5 s. At 0.25 s the
-# board drove the planning-simulator route to its goal (phase 16, E8).
-args = { ctrl_period = "0.25", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3" }
+# board drove the planning-simulator route to its goal (phase 16, E8). Built
+# at -O2 a cycle takes 70-110 ms, and 0.18 s (5.6 Hz) clears the 5 Hz
+# control_cmd rate check of stock Autoware's diagnostics, which leaves
+# autonomous mode unavailable at 4 Hz (Open AD Kit's Safety Island HIL
+# deployment runs that check unrelaxed). At 0.15 s the cycle leaves too
+# little time for the receive path: 1 of 3 drives reached the goal.
+# The MPC's two filter cutoffs go with the period: 0.3 / ctrl_period, the
+# fraction of the sampling rate stock Autoware's 10 Hz is at 0.03 s, so the
+# filters are the same per sample. Stock 10 Hz is above Nyquist here, which
+# makes the bilinear Butterworth unstable (launch/system.launch.xml).
+args = { ctrl_period = "0.18", traj_resample_dist = "0.5", curvature_smoothing_num_traj = "3", curvature_smoothing_num_ref_steer = "3", steering_lpf_cutoff_hz = "1.667", error_deriv_lpf_cutoff_hz = "1.667" }
 
 # The same controller on nano-ros's s32z270-freertos board: no NXP software
 # (the in-tree GCC/ARM_CRx_No_GIC port, weak fail-loud netif and tick stubs),

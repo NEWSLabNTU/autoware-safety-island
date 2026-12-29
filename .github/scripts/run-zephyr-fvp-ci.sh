@@ -214,14 +214,15 @@ nros_fvp()
 
 echo "Phase 1 - Zephyr FVP controller image (nros run controller_bringup:fvp)"
 nros_fvp build controller_bringup:fvp
-# [tasks.control.zephyr] priority = 9 reached `main`, the boot sched task's
-# thread: nano-ros reads the priority back after k_thread_priority_set(), which
-# Zephyr 3.7 does not trace (nano-ros PR 3705).
+# The control tier's priority, which nano-ros allocates from Zephyr's band,
+# reached `main`, the boot sched task's thread: nano-ros reads the priority
+# back after k_thread_priority_set(), which Zephyr 3.7 does not trace
+# (nano-ros PR 3705).
 nros_fvp run controller_bringup:fvp --timeout "${FVP_TIMEOUT_SECONDS}" \
     --expect "Starting Controller Node" \
     --expect "Controller Node Started" \
     --expect "Actuation Safety Island is Live" \
-    --expect "nros: sched task priority set sched_task=\`control\` prio=9" \
+    --expect "nros: sched task priority set sched_task=\`control\` prio=" \
     --forbid "${FATAL}" --settle "${SETTLE_SECONDS}" | tee "${LOG_DIR}/controller.log"
 
 # The test programs, each a nano-ros component (src/asi_tests) launched by

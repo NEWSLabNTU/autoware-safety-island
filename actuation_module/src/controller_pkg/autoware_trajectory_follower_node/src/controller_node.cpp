@@ -62,12 +62,20 @@ Controller::Controller(rclcpp::NodeHandle handle)
   }
 
   // The control period: a launch arg images bind per board (0.03 s, stock
-  // Autoware's, by default; 0.25 s on the S32Z). The one parameter here with
+  // Autoware's, by default; 0.18 s on the S32Z). The one parameter here with
   // a declaration default: the images disagree on it, and nano-ros's
   // metadata probe constructs the node with the keys its launch instances
   // disagree on at their declaration defaults (nano-ros issue 2901), where a
   // 0 s period would fail the probe. Every image still seeds it.
   const double ctrl_period = declare_parameter<double>("ctrl_period", 0.03);
+  // The MPC's filter cutoffs go with the period (see the check after the
+  // lateral controller below), so the images disagree on them too: declared
+  // here with stock Autoware's 10 Hz for the same metadata probe. The MPC's
+  // own declare_parameter() then returns these values.
+  const double steering_lpf_cutoff_hz =
+    declare_parameter<double>("steering_lpf_cutoff_hz", 10.0);
+  const double error_deriv_lpf_cutoff_hz =
+    declare_parameter<double>("error_deriv_lpf_cutoff_hz", 10.0);
 
   // -------------------------------------------------------------------
   // Supervision configuration (vp_si_control_contract): mode, per-source
@@ -138,6 +146,33 @@ Controller::Controller(rclcpp::NodeHandle handle)
     default:
       log_error("[LateralController] invalid algorithm");
       std::exit(1);
+  }
+
+  // The MPC's two second-order Butterworth filters (steering command, and
+  // lateral / yaw error derivatives) are discretized at ctrl_period with the
+  // bilinear transform, which only holds for a cutoff below the Nyquist
+  // frequency 0.5 / ctrl_period. Stock Autoware's 10 Hz cutoffs are 0.6 of
+  // Nyquist at its 0.03 s period, but at the S32Z's longer periods they fold
+  // back: a double pole on z = -1 at 0.15 s and 0.25 s (oscillation at
+  // Nyquist that does not decay), and a pole at |z| = 2.26 at 0.18 s, where
+  // the steering command grew from 1.8 rad to 1e5 rad on the board. Refuse to
+  // start rather than run an unstable filter.
+  {
+    const double nyquist_hz = 0.5 / ctrl_period;
+    const struct { const char * name; double hz; } cutoffs[] = {
+      {"steering_lpf_cutoff_hz", steering_lpf_cutoff_hz},
+      {"error_deriv_lpf_cutoff_hz", error_deriv_lpf_cutoff_hz}};
+    for (const auto & cutoff : cutoffs) {
+      const char * name = cutoff.name;
+      const double cutoff_hz = cutoff.hz;
+      if (!(cutoff_hz > 0.0 && cutoff_hz < nyquist_hz)) {
+        log_error(
+          "%s %.3f Hz is not below the Nyquist frequency %.3f Hz of ctrl_period %.3f s: "
+          "the MPC's filter would be unstable; bind a lower cutoff with the period",
+          name, cutoff_hz, nyquist_hz, ctrl_period);
+        std::exit(1);
+      }
+    }
   }
 
   const auto longitudinal_controller_mode =
