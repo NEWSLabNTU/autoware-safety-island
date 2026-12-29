@@ -41,20 +41,32 @@
 #undef LWIP_TCPIP_CORE_LOCKING
 #define LWIP_TCPIP_CORE_LOCKING 1
 
-/* eth_port.c's RX poll thread: NXP's stack size (bytes) and priority.
- * The priority must stay BELOW the threads that consume what it receives
- * (lwIP's tcpip_thread, Cyclone's receive thread): it copies each frame into
- * a PBUF_POOL pbuf and queues it to tcpip_thread (TCPIP_MBOX_SIZE 16,
- * PBUF_POOL_SIZE 24), so running below them is its back-pressure. Measured
- * at nano-ros's transport rx_priority (4, equal to tcpip_thread): it drained
- * bursts ahead of lwIP, fragments of the 8.8 KiB trajectories were lost, and
- * SI_STOP latched ("trajectory arrived 1.0 s ago") within 50 s, 3 of 3 runs;
- * at 1, three clean closed loops. nano-ros assigns no priority to a driver
- * thread yet; until it does, NXP's value. */
+/* eth_port.c's RX poll thread: NXP's stack size (bytes), and a priority in
+ * nano-ros's FreeRTOS transport band (4, with tcpip_thread and the timer
+ * task), above every sched task nano-ros allocates (app pool 1-3). The poll
+ * thread is the only thing that frees NETC receive descriptors: it copies
+ * each frame into a PBUF_POOL pbuf (eth_port.c patch #9) and re-arms the
+ * descriptor. At NXP's priority 1 it ran only when the control tier (3, 70 to
+ * 110 ms per MPC + PID cycle on the S32Z) and Cyclone's threads were idle,
+ * the 16-descriptor ring filled, and NETC discarded about 30 % of received
+ * frames (SI0 RBDCR0: 3827 of 12809 over one planning-simulator drive).
+ * Lost trajectory fragments latched SI_STOP on a stale trajectory in most
+ * drives. Here the ring discarded 0 to 7 frames per drive, and 8 of 8 drives
+ * reached the goal with no SI_STOP.
+ *
+ * Draining at transport priority moves the backlog into lwIP while Cyclone's
+ * receive thread (3) waits behind a control cycle: about 400 frames/s over
+ * up to ~110 ms. The pools are sized for that. (With 24 pbufs and a 16-entry
+ * mailbox, a poll thread at 4 under a control tier at 7 lost fragments in
+ * lwIP instead.) 128 pool pbufs take ~200 KiB of RAM. */
 #undef DEFAULT_THREAD_STACKSIZE
 #define DEFAULT_THREAD_STACKSIZE 8192
-#ifndef DEFAULT_THREAD_PRIO
-#define DEFAULT_THREAD_PRIO 1
-#endif
+#define DEFAULT_THREAD_PRIO 4
+#undef PBUF_POOL_SIZE
+#define PBUF_POOL_SIZE 128
+#undef TCPIP_MBOX_SIZE
+#define TCPIP_MBOX_SIZE 128
+#undef DEFAULT_UDP_RECVMBOX_SIZE
+#define DEFAULT_UDP_RECVMBOX_SIZE 64
 
 #endif /* ASI_S32Z270_RTD_LWIPOPTS_H */
