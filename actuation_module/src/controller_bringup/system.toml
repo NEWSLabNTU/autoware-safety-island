@@ -489,6 +489,28 @@ args  = { supervision_mode = "si", trajectory_source = "vp" }
 [image.linux-vp.can]
 device = "vcan0"
 
+# The other VisionPilot startup configuration (VP_CONTROL: VisionPilot's
+# DrivingCommand passes through the island's checks; no follower), for the
+# same rig's SI_MODE=vp.
+[[model]]
+launch = "system.launch.xml"
+out    = "system_vp_command_model.yaml"
+args   = { supervision_mode = "vp", trajectory_source = "vp" }
+
+[image.freertos-posix-vp-command]
+board   = "freertos-posix"
+profile = "RelWithDebInfo"
+args    = { supervision_mode = "vp", trajectory_source = "vp" }
+[image.freertos-posix-vp-command.can]
+device = "vcan0"
+
+# The census's host image for [image.freertos-posix-vp-command].
+[image.linux-vp-command]
+board = "linux"
+args  = { supervision_mode = "vp", trajectory_source = "vp" }
+[image.linux-vp-command.can]
+device = "vcan0"
+
 # The binding variant [image.s32z2] resolves (its control period and MPC
 # path), and the census's host image for it.
 [[model]]
