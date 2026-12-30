@@ -178,6 +178,13 @@ private:
   // deliberately not max_steering_rad_: a healthy MPC reaches its saturation,
   // which is above the tighter bound used for VisionPilot's request.
   double follower_max_steer_rad_ = 0.70;
+  // The follower's steering is clamped, not rejected, to the speed-dependent
+  // bound lateralAccelSteerLimit() gives (vehicle_cmd_gate's lateral
+  // acceleration limit). The approved steering is also what SI_STOP holds, so
+  // a stop never freezes an undrivable angle.
+  double follower_max_lateral_accel_mps2_ = 5.0;
+  double follower_wheel_base_m_ = 2.79;
+  unsigned long follower_steer_clamps_ = 0;
 
   // SI_STOP acceleration demand (m/s^2, signed negative requested via
   // StopControl): the actuator realizes the explicit stop without deciding.

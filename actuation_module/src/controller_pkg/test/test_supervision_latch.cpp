@@ -11,6 +11,7 @@ using autoware::motion::control::trajectory_follower_node::supervision::Envelope
 using autoware::motion::control::trajectory_follower_node::supervision::ReenableRequest;
 using autoware::motion::control::trajectory_follower_node::supervision::SourceWatch;
 using autoware::motion::control::trajectory_follower_node::supervision::envelopeViolation;
+using autoware::motion::control::trajectory_follower_node::supervision::lateralAccelSteerLimit;
 using autoware::motion::control::trajectory_follower_node::supervision::SupervisionState;
 using autoware::motion::control::trajectory_follower_node::supervision::siSessionFromClock;
 using autoware::motion::control::trajectory_follower_node::supervision::stopRampVelocity;
@@ -107,6 +108,20 @@ int main()
   assert(envelopeViolation(0.0, 1.0e6, 1.0, lim) != nullptr);      // a runaway speed horizon
   assert(envelopeViolation(0.0, 10.0, 6.5, lim) != nullptr);
   assert(envelopeViolation(0.0, 10.0, -6.5, lim) != nullptr);
+
+  // The follower's steering bound by lateral acceleration (5 m/s^2, 2.79 m).
+  assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, 0.0) == 0.70);    // standstill: vehicle limit
+  assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, 2.0) == 0.70);    // low speed: vehicle limit
+  {
+    const double at9 = lateralAccelSteerLimit(0.70, 5.0, 2.79, 9.0);
+    assert(at9 > 0.16 && at9 < 0.18);                              // atan(13.95 / 81)
+    assert(std::fabs(81.0 * std::tan(at9) / 2.79 - 5.0) < 1e-9);   // exactly 5 m/s^2
+    assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, -9.0) == at9);  // reversing: same bound
+    assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, 18.0) < at9);   // tighter with speed
+  }
+  assert(lateralAccelSteerLimit(0.70, 0.0, 2.79, 9.0) == 0.70);    // disabled
+  assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, std::nan("")) == 0.70);
+  assert(lateralAccelSteerLimit(0.70, 5.0, 2.79, inf) == 0.70);
   assert(envelopeViolation(nan, 10.0, 1.0, lim) != nullptr);
   assert(envelopeViolation(0.0, nan, 1.0, lim) != nullptr);
   assert(envelopeViolation(0.0, 10.0, nan, lim) != nullptr);

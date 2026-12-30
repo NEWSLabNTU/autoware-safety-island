@@ -120,9 +120,11 @@ The VP path and speed/stop intent likewise come from one VP cycle. SI
 checks their identity on the reference itself, so old, mismatched or
 reordered data cannot become fresh because a DDS bridge republishes it. A
 reference VP marks unusable (invalid, no path, no source stamp, no speed
-horizon), one without a same-frame ego sample, or one that converts to fewer
-points than the follower can run is ignored and logged, never turned into a
-fabricated stop: only an accepted reference refreshes
+horizon), one without a same-frame ego sample, one whose lane polynomial
+is not a lane the ego could be following (more than 3.5 m to the side,
+steeper than 0.5 rad to the ego's heading, or tighter than a 5 m radius at
+the ego), or one that converts to fewer points than the follower can run is
+ignored and logged, never turned into a fabricated stop: only an accepted reference refreshes
 the selected-source watchdog, which owns the stop. Malformed values
 (non-finite, oversized horizon) latch SI_STOP. A genuine VP-chosen stop in a
 valid path/speed cycle remains a normal candidate. SI checks the original VP session/cycle
@@ -135,6 +137,15 @@ have no session/cycle; SI checks progress of their header stamps instead,
 without inventing an Autoware producer identity, and latches SI_STOP for a
 trajectory shorter than the follower's minimum point count or with any field
 the follower consumes non-finite.
+
+In SI_CONTROL the follower's steering is clamped before approval to the
+vehicle's steering limit and to ``follower_max_lateral_accel_mps2``
+(default 5 m/s², Autoware vehicle_cmd_gate's nominal limit) at the current
+speed, ``atan(a_lat · wheelbase / v²)``. The clamp absorbs the MPC steering
+filter's overshoot of its own limit and keeps a sudden jump in the source
+(VisionPilot's lane plan at a road split) from commanding an undrivable
+angle, which SI_STOP would then hold. Speed, acceleration and non-finite
+values still latch SI_STOP.
 
 SI publishes through **one supervised DDS command output** for all three
 configurations. The wire contract must carry a unique SI session and

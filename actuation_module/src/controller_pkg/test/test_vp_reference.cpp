@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 #include <cassert>
+#include <string>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -44,6 +45,16 @@ int main()
   assert(vr::referenceReason(true, true, true, 20, 0.05, 0.0) == Reject::NO_PATH);
   assert(vr::referenceReason(true, true, true, 1, 0.05, 30.0) == Reject::NO_HORIZON);
   assert(vr::referenceReason(true, true, true, 20, 0.0, 30.0) == Reject::NO_HORIZON);
+  // Plausibility of the lane polynomial at the ego.
+  assert(vr::pathPlausibility(0.0026, 0.0016, -0.0147) == Reject::NONE);  // straight lane
+  assert(vr::pathPlausibility(0.00004, 0.10, -0.79) == Reject::NONE);     // split, still a lane
+  assert(vr::pathPlausibility(0.031, -1.30, 10.83) == Reject::IMPLAUSIBLE_PATH);  // the split frame
+  assert(vr::pathPlausibility(0.0, 0.0, 3.6) == Reject::IMPLAUSIBLE_PATH);   // beyond a lane
+  assert(vr::pathPlausibility(0.0, 0.0, -3.4) == Reject::NONE);
+  assert(vr::pathPlausibility(0.0, 0.6, 0.0) == Reject::IMPLAUSIBLE_PATH);   // atan 0.54 rad
+  assert(vr::pathPlausibility(0.11, 0.0, 0.0) == Reject::IMPLAUSIBLE_PATH);  // 4.5 m radius
+  assert(vr::pathPlausibility(-0.09, 0.0, 0.0) == Reject::NONE);
+  assert(std::string(vr::rejectName(Reject::IMPLAUSIBLE_PATH)) == "implausible-path");
 
   // Straight lane ahead of an ego at the origin: the near-field arcs are kept
   // and the far field is shed to stay within 13 points (the former adapter's

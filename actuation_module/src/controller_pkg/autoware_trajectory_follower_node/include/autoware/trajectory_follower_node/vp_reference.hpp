@@ -70,7 +70,7 @@ struct Point
   double acceleration_mps2;
 };
 
-enum class Reject { NONE, INVALID_REFERENCE, NO_SOURCE_STAMP, NO_PATH, NO_HORIZON };
+enum class Reject { NONE, INVALID_REFERENCE, NO_SOURCE_STAMP, NO_PATH, NO_HORIZON, IMPLAUSIBLE_PATH };
 
 inline const char * rejectName(Reject r)
 {
@@ -79,6 +79,7 @@ inline const char * rejectName(Reject r)
     case Reject::NO_SOURCE_STAMP: return "no-source-stamp";
     case Reject::NO_PATH: return "no-path";
     case Reject::NO_HORIZON: return "no-horizon";
+    case Reject::IMPLAUSIBLE_PATH: return "implausible-path";
     default: return "";
   }
 }
@@ -92,6 +93,28 @@ inline Reject referenceReason(
   if (!has_source_stamp) {return Reject::NO_SOURCE_STAMP;}
   if (!path_valid || !(x_max_m > 0.0)) {return Reject::NO_PATH;}
   if (horizon_len < 2 || !(horizon_dt_s > 0.0)) {return Reject::NO_HORIZON;}
+  return Reject::NONE;
+}
+
+// A lane the ego could be following, read at the ego (x = 0): no more than
+// about a lane width to the side, no steeper than ~29 degrees to the ego's
+// heading, and no tighter than a 5 m radius. VisionPilot's perception can
+// emit a polynomial far outside that for a frame or two (at a road split it
+// sent y = 0.031 x^2 - 1.30 x + 10.8, a lane 10.8 m away at 1.3 rad); the
+// follower would steer hard toward it. Such a sample is ignored like any
+// other unusable one, so the source watchdog still stops the car when no
+// plausible reference follows. Values must be finite (checked first).
+constexpr double kMaxLaneOffsetM = 3.5;
+constexpr double kMaxLaneHeadingRad = 0.5;
+constexpr double kMaxLaneCurvature = 0.2;  // 1/m
+
+inline Reject pathPlausibility(double a, double b, double c)
+{
+  if (std::fabs(c) > kMaxLaneOffsetM || std::fabs(std::atan(b)) > kMaxLaneHeadingRad ||
+    std::fabs(2.0 * a) > kMaxLaneCurvature)
+  {
+    return Reject::IMPLAUSIBLE_PATH;
+  }
   return Reject::NONE;
 }
 

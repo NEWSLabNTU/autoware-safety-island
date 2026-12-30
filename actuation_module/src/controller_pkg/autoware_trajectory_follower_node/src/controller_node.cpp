@@ -105,8 +105,14 @@ Controller::Controller(rclcpp::NodeHandle handle)
   reenable_window_s_ = declare_parameter<double>("reenable_window_s");
   // Same node parameters the MPC reads (declare_parameter returns an existing
   // value), so this is the steering limit the follower saturates at.
-  follower_max_steer_rad_ =
-    autoware::vehicle_info_utils::VehicleInfoUtils(*this).getVehicleInfo().max_steer_angle_rad;
+  {
+    const auto vehicle_info =
+      autoware::vehicle_info_utils::VehicleInfoUtils(*this).getVehicleInfo();
+    follower_max_steer_rad_ = vehicle_info.max_steer_angle_rad;
+    follower_wheel_base_m_ = vehicle_info.wheel_base_m;
+  }
+  follower_max_lateral_accel_mps2_ = declare_parameter<double>(
+    "follower_max_lateral_accel_mps2");
   char opmode_limit[24];
   if (std::isinf(source_timeout_opmode_)) {
     std::snprintf(opmode_limit, sizeof(opmode_limit), "no limit");
@@ -564,6 +570,12 @@ void Controller::on_driving_reference(const DrivingReferenceMsg& msg_ref)
   }
   if (!finite) {
     controller->latchFault("non-finite vp driving reference");
+    return;
+  }
+  if (vp_reference::pathPlausibility(msg->path_a, msg->path_b, msg->path_c) !=
+    vp_reference::Reject::NONE)
+  {
+    ignore(vp_reference::rejectName(vp_reference::Reject::IMPLAUSIBLE_PATH));
     return;
   }
   const SourceStamp stamp{msg->source_stamp.sec, msg->source_stamp.nanosec};
@@ -1058,6 +1070,32 @@ void Controller::publishControlCommand(
   out.lateral.is_defined_steering_tire_rotation_rate = lat_out.control_cmd.is_defined_steering_tire_rotation_rate;
   out.lateral.stamp = out.stamp;
   out.longitudinal = lon_out.control_cmd;
+
+  // Bound the follower's steering by the vehicle limit and by lateral
+  // acceleration at the current speed, as Autoware's vehicle_cmd_gate does,
+  // before it is approved. The MPC saturates at the vehicle limit and its
+  // steering low-pass filter then overshoots it by a few percent, and a
+  // sudden jump in the trajectory source (VisionPilot's lane plan at a road
+  // split) drives it there at speeds where that angle is undrivable. A clamp
+  // keeps the car on a drivable arc while the source settles; a source that
+  // stays bad is still caught by its own checks and watchdog.
+  {
+    const double speed =
+      has_odometry_ ? current_odometry_.twist.twist.linear.x : 0.0;
+    const double bound = supervision::lateralAccelSteerLimit(
+      follower_max_steer_rad_, follower_max_lateral_accel_mps2_, follower_wheel_base_m_, speed);
+    const double steer = out.lateral.steering_tire_angle;
+    // 1e-4 rad: the MPC already clamps at the vehicle limit in float, and the
+    // envelope check below accepts that; only a real excess is clamped.
+    if (std::isfinite(steer) && std::fabs(steer) > bound + 1e-4) {
+      out.lateral.steering_tire_angle = static_cast<float>(std::copysign(bound, steer));
+      ++follower_steer_clamps_;
+      RCLCPP_WARN_THROTTLE(
+        get_logger(), *get_clock(), 3000,
+        "Follower steering clamped: %.3f -> %.3f rad at %.2f m/s (%lu clamps so far)", steer,
+        static_cast<double>(out.lateral.steering_tire_angle), speed, follower_steer_clamps_);
+    }
+  }
 
   // The follower only proposes: a non-finite or out-of-envelope command is a
   // bad normal output and latches SI_STOP instead of being approved (speed and

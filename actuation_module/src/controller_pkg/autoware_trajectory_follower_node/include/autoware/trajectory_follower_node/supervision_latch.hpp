@@ -6,6 +6,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -232,6 +233,24 @@ inline const char * envelopeViolation(
     return "accel out of range";
   }
   return nullptr;
+}
+
+/// The follower's steering bound at a speed: the vehicle's steering limit,
+/// tightened so a kinematic bicycle at `speed_mps` stays within
+/// `max_lateral_accel_mps2` (v^2 tan(delta) / L), the steering limit
+/// Autoware's vehicle_cmd_gate applies by lateral acceleration. At low speed
+/// the vehicle limit binds; a non-finite or non-positive input leaves only the
+/// vehicle limit, so a missing odometry never loosens or zeroes the bound.
+inline double lateralAccelSteerLimit(
+  double max_steer_rad, double max_lateral_accel_mps2, double wheel_base_m, double speed_mps)
+{
+  const double v2 = speed_mps * speed_mps;
+  if (!(max_lateral_accel_mps2 > 0.0) || !(wheel_base_m > 0.0) || !(v2 > 0.0) ||
+    !std::isfinite(v2))
+  {
+    return max_steer_rad;
+  }
+  return std::min(max_steer_rad, std::atan(max_lateral_accel_mps2 * wheel_base_m / v2));
 }
 
 }  // namespace supervision
