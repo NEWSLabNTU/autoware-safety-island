@@ -59,6 +59,9 @@ reason = "created only in supervision_mode=vp (VP_CONTROL); the census boots the
 [census.waive."controller:sub:/vehicle/driving_reference"]
 reason = "created only with trajectory_source=vp; the census boots the launch file's default source, and the contract sizes a VP boot"
 
+[census.waive."controller:sub:/planning/trajectory"]
+reason = "created only with trajectory_source=autoware; [image.freertos-posix-vp] boots trajectory_source=vp, and the waiver can only be stated for the whole bringup"
+
 [[component]]
 pkg   = "controller_pkg"
 class = "controller_pkg::Controller"
@@ -460,6 +463,30 @@ device = "vcan0"
 board = "linux"
 args  = { wheel_base = "3.005", max_pitch_rad = "0.2", min_pitch_rad = "-0.2" }
 [image.linux-carla.can]
+device = "vcan0"
+
+# The VisionPilot startup configuration (SI_CONTROL with VisionPilot's
+# DrivingReference as the trajectory source), for the VisionPilot + CARLA
+# rig (oguzkaganozt/openadkit-e2e). The startup mode is a launch argument
+# here, not the legacy SI_SUPERVISION_MODE / SI_TRAJECTORY_SOURCE env, so an
+# image is bound to one mode.
+[[model]]
+launch = "system.launch.xml"
+out    = "system_vp_model.yaml"
+args   = { supervision_mode = "si", trajectory_source = "vp" }
+
+[image.freertos-posix-vp]
+board   = "freertos-posix"
+profile = "RelWithDebInfo"
+args    = { supervision_mode = "si", trajectory_source = "vp" }
+[image.freertos-posix-vp.can]
+device = "vcan0"
+
+# The census's host image for [image.freertos-posix-vp].
+[image.linux-vp]
+board = "linux"
+args  = { supervision_mode = "si", trajectory_source = "vp" }
+[image.linux-vp.can]
 device = "vcan0"
 
 # The binding variant [image.s32z2] resolves (its control period and MPC

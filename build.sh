@@ -32,7 +32,7 @@ NETWORK_PROFILE="default"
 TRACE_ENABLED=0
 TRACE_STATS_ENABLED=0
 TRACE_RING_ENABLED=0
-RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-s32z2" "freertos-s32z2-linkonly" "freertos-an536")
+RUNTIME_TARGET_LIST=("zephyr-fvp" "zephyr-s32z" "freertos-posix" "freertos-posix-carla" "freertos-posix-vp" "freertos-s32z2" "freertos-s32z2-linkonly" "freertos-an536")
 # -t names a Zephyr board; which one each platform builds is not listed here
 # but looked up (zephyr_west_board): the platform's base image in
 # controller_bringup/system.toml names its nano-ros board, and that board's
@@ -79,6 +79,7 @@ function usage() {
   echo -e "    zephyr-s32z      Zephyr on S32Z hardware."
   echo -e "    freertos-posix   FreeRTOS POSIX runtime for local validation."
   echo -e "    freertos-posix-carla  The POSIX runtime bound to the CARLA ego (integration/carla)."
+  echo -e "    freertos-posix-vp     The POSIX runtime in SI_CONTROL with VisionPilot's reference."
   echo -e "    freertos-s32z2   FreeRTOS on S32Z2 hardware: the island's board asi-s32z270-rtd,"
   echo -e "                     built against the NXP software (S32_RTD_PATH, FREERTOS_PATH, LWIP_PATH,"
   echo -e "                     S32CT_GENERATED_DIR; documentation/roadmap/phase-16-s32z2-board-package.md)."
@@ -279,6 +280,15 @@ function normalize_platform() {
       fi
       if [ "${BUILD_DIR_SET}" = "0" ]; then
         BUILD_DIR="build/freertos-posix-carla"
+      fi
+      ;;
+    freertos-posix-vp)
+      if [ "${ZEPHYR_TARGET_SET}" = "1" ]; then
+        echo -e "${RED}-t is only valid for Zephyr platforms${NC}" 1>&2
+        exit 1
+      fi
+      if [ "${BUILD_DIR_SET}" = "0" ]; then
+        BUILD_DIR="build/freertos-posix-vp"
       fi
       ;;
     freertos-s32z2|freertos-s32z2-linkonly)
@@ -614,9 +624,11 @@ function build_freertos_nros() {
   # type is the image's `profile` (system.toml).
   local native=()
   # Stated either way: nros build reuses the image's CMake cache, where an
-  # earlier ON would otherwise stay. freertos-posix-carla shares that cache
-  # (same board and configuration hash), so it states the flag too.
-  if [ "${image}" = "freertos-posix" ] || [ "${image}" = "freertos-posix-carla" ]; then
+  # earlier ON would otherwise stay. freertos-posix-carla and freertos-posix-vp
+  # share that cache (same board and configuration hash), so they state the
+  # flag too.
+  if [ "${image}" = "freertos-posix" ] || [ "${image}" = "freertos-posix-carla" ] ||
+     [ "${image}" = "freertos-posix-vp" ]; then
     if [ "${vcan_sender}" = "1" ]; then
       native+=(-DASI_CAN_VCAN_SENDER=ON)
     else
@@ -670,6 +682,12 @@ function build_freertos_posix_carla() {
   build_freertos_nros freertos-posix-carla "POSIX (CARLA)" actuation_posix_entry
 }
 
+# The simulator in SI_CONTROL with VisionPilot's reference
+# (system.toml [image.freertos-posix-vp]).
+function build_freertos_posix_vp() {
+  build_freertos_nros freertos-posix-vp "POSIX (VisionPilot)" actuation_posix_entry
+}
+
 # The NXP S32Z270 hardware image: the island's board asi-s32z270-rtd
 # (actuation_module/board_packages), built against the NXP software named by
 # S32_RTD_PATH, FREERTOS_PATH, LWIP_PATH and S32CT_GENERATED_DIR.
@@ -708,6 +726,9 @@ case "${BUILD_PLATFORM}" in
     ;;
   freertos-posix-carla)
     build_freertos_posix_carla
+    ;;
+  freertos-posix-vp)
+    build_freertos_posix_vp
     ;;
   freertos-s32z2)
     build_freertos_s32z2_nros
