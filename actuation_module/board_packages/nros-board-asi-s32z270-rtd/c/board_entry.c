@@ -147,9 +147,10 @@ static void seed_platform_rng(const uint8_t ip[4], const uint8_t mac[6]) {
     nros_platform_freertos_seed_rng(seed);
 }
 
-/* One line, once, with the app task's stack peak and the heap's: what a
- * resize of NROS_MEMORY_APP_STACK_BYTES / NROS_MEMORY_HEAP_BYTES is decided
- * from. */
+/* The app task's stack peak and the heap's, one line: what a resize of
+ * NROS_MEMORY_APP_STACK_BYTES / NROS_MEMORY_HEAP_BYTES is decided from.
+ * Printed 30 s after boot and once more after input traffic has run (see
+ * peaks_task_entry): the boot line alone misses every callback's frames. */
 extern size_t nros_platform_heap_total_bytes(void);
 static TaskHandle_t s_app_task;
 
@@ -178,10 +179,37 @@ static void report_peaks(void) {
     asi_s32z2_print_peaks();
 }
 
+// Stack bytes the app task has used so far (its high-water mark).
+static uint32_t app_stack_used(void) {
+    return NROS_APP_CONFIG.scheduling.app_stack_bytes -
+           (uint32_t)uxTaskGetStackHighWaterMark(s_app_task) * (uint32_t)sizeof(StackType_t);
+}
+
+// Growth of the app task's stack peak past the boot line that marks input
+// traffic, and how long after it the second line waits. The boot line comes
+// before Autoware sends anything, so it misses the subscription callbacks:
+// a trajectory alone decodes into a 22 KB frame (nano-ros #8153), and a
+// 2026-12-30 Open AD Kit drive took the peaks from 13 KB / 0.67 MB at boot
+// to 26 KB / 1.47 MB. The wait covers a drive's engage and most of the
+// drive itself, so the second line holds the MPC's worst passes too.
+#define PEAKS_TRAFFIC_GROWTH_BYTES 1024u
+#define PEAKS_AFTER_TRAFFIC_MS 30000u
+
 static void peaks_task_entry(void *arg) {
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(30000));
     report_peaks();
+    if (s_app_task == NULL) {
+        vTaskDelete(NULL);
+    }
+    const uint32_t boot_used = app_stack_used();
+    while (app_stack_used() < boot_used + PEAKS_TRAFFIC_GROWTH_BYTES) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    vTaskDelay(pdMS_TO_TICKS(PEAKS_AFTER_TRAFFIC_MS));
+    printf("asi-s32z270-rtd: peaks %u s after input traffic started:\n",
+           (unsigned)(PEAKS_AFTER_TRAFFIC_MS / 1000u));
+    asi_s32z2_print_peaks();
     vTaskDelete(NULL);
 }
 
