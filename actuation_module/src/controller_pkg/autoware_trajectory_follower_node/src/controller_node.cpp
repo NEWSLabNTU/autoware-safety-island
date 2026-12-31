@@ -102,6 +102,7 @@ Controller::Controller(rclcpp::NodeHandle handle)
     "max_abs_velocity_mps");
   stop_decel_mps2_ = static_cast<float>(declare_parameter<double>(
     "stop_decel_mps2"));
+  stop_speed_ramp_ = declare_parameter<bool>("stop_speed_ramp", true);
   reenable_window_s_ = declare_parameter<double>("reenable_window_s");
   // Same node parameters the MPC reads (declare_parameter returns an existing
   // value), so this is the steering limit the follower saturates at.
@@ -1320,7 +1321,7 @@ ControlMsg Controller::stoppedPayload() const
     known = &seed;
   }
   ControlMsg out = supervision::StopControl{}(known, stop_decel_mps2_);
-  if (supervision_.latched) {
+  if (supervision_.latched && stop_speed_ramp_) {
     out.longitudinal.velocity = static_cast<float>(
       stop_ramp_.velocity(
         stop_decel_mps2_, max_abs_velocity_mps_, supervision::StopRamp::Clock::now()));

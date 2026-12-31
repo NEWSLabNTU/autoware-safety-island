@@ -48,6 +48,11 @@
     follower_max_lateral_accel_mps2: 5.0
     # SI_STOP deceleration demand (m/s^2).
     stop_decel_mps2: 1.5
+    # SI_STOP speed target: true ramps it down from the ego speed captured at
+    # the latch at stop_decel_mps2 (for a speed-tracking actuator); false
+    # sends a zero speed target from the first stop cycle (for an actuator
+    # that brakes only on a zero target, e.g. the openadkit-e2e CARLA rig).
+    stop_speed_ramp: true
     # How long an operator re-enable request stays pending while a source is
     # stale (s).
     reenable_window_s: 5.0

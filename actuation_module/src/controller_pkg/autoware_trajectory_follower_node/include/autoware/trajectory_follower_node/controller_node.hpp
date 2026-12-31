@@ -189,6 +189,10 @@ private:
   // SI_STOP acceleration demand (m/s^2, signed negative requested via
   // StopControl): the actuator realizes the explicit stop without deciding.
   float stop_decel_mps2_ = 1.5f;
+  // SI_STOP speed target: true ramps it down from the ego speed at the latch
+  // (the contract's default, for a speed-tracking actuator); false sends zero
+  // at once, for an actuator that brakes only on a zero target.
+  bool stop_speed_ramp_ = true;
   // Fresh ego speed and monotonic time at the latch: the SI_STOP ramp origin.
   supervision::StopRamp stop_ramp_;
 

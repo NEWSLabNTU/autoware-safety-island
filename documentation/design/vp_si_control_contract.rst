@@ -158,7 +158,10 @@ not enabled simultaneously with the first DDS rig.
 ``SI_STOP`` holds the last known steering and requests ``-stop_decel_mps2``
 throughout the stop. Its speed target ramps down from the ego speed captured
 at the latch only when odometry is fresh; unseen, stale or invalid ego speed
-uses a zero-speed stop instead. Ramp duration uses a monotonic clock, so a
+uses a zero-speed stop instead. ``stop_speed_ramp: false`` selects the
+zero-speed stop always, for an actuator that brakes only on a zero target
+(the openadkit-e2e CARLA actuator tracks a ramped target with its speed
+controller and brakes only once it reaches zero). Ramp duration uses a monotonic clock, so a
 wall-clock correction cannot restart a completed ramp. The source-arrival
 watchdogs, the re-enable window and the control period use the same monotonic
 clock; only output stamps use the SI system clock.
