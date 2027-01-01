@@ -473,19 +473,19 @@ device = "vcan0"
 [[model]]
 launch = "system.launch.xml"
 out    = "system_vp_model.yaml"
-args   = { supervision_mode = "si", trajectory_source = "vp" }
+args   = { supervision_mode = "si", trajectory_source = "vp", stop_speed_ramp = "false" }
 
 [image.freertos-posix-vp]
 board   = "freertos-posix"
 profile = "RelWithDebInfo"
-args    = { supervision_mode = "si", trajectory_source = "vp" }
+args    = { supervision_mode = "si", trajectory_source = "vp", stop_speed_ramp = "false" }
 [image.freertos-posix-vp.can]
 device = "vcan0"
 
 # The census's host image for [image.freertos-posix-vp].
 [image.linux-vp]
 board = "linux"
-args  = { supervision_mode = "si", trajectory_source = "vp" }
+args  = { supervision_mode = "si", trajectory_source = "vp", stop_speed_ramp = "false" }
 [image.linux-vp.can]
 device = "vcan0"
 
@@ -495,19 +495,19 @@ device = "vcan0"
 [[model]]
 launch = "system.launch.xml"
 out    = "system_vp_command_model.yaml"
-args   = { supervision_mode = "vp", trajectory_source = "vp" }
+args   = { supervision_mode = "vp", trajectory_source = "vp", stop_speed_ramp = "false" }
 
 [image.freertos-posix-vp-command]
 board   = "freertos-posix"
 profile = "RelWithDebInfo"
-args    = { supervision_mode = "vp", trajectory_source = "vp" }
+args    = { supervision_mode = "vp", trajectory_source = "vp", stop_speed_ramp = "false" }
 [image.freertos-posix-vp-command.can]
 device = "vcan0"
 
 # The census's host image for [image.freertos-posix-vp-command].
 [image.linux-vp-command]
 board = "linux"
-args  = { supervision_mode = "vp", trajectory_source = "vp" }
+args  = { supervision_mode = "vp", trajectory_source = "vp", stop_speed_ramp = "false" }
 [image.linux-vp-command.can]
 device = "vcan0"
 

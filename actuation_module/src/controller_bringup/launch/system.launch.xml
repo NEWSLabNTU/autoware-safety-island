@@ -80,6 +80,12 @@
   <arg name="curvature_smoothing_num_ref_steer" default="15"/>
   <arg name="steering_lpf_cutoff_hz" default="10.0"/>
   <arg name="error_deriv_lpf_cutoff_hz" default="10.0"/>
+  <!-- SI_STOP speed profile (vp_si_control_contract): true ramps the speed
+       target down from ego speed at the contract's stop deceleration; false
+       sends a zero speed target from the first stop cycle. The VisionPilot
+       images ([image.freertos-posix-vp*] in system.toml) bind false: the
+       openadkit-e2e rig's CARLA actuator brakes only on a zero speed target. -->
+  <arg name="stop_speed_ramp" default="true"/>
 
   <node pkg="controller_pkg" exec="controller" name="controller">
     <!-- Every other parameter's value, as upstream Autoware's param files
@@ -105,6 +111,7 @@
     <param name="curvature_smoothing_num_ref_steer" value="$(var curvature_smoothing_num_ref_steer)"/>
     <param name="steering_lpf_cutoff_hz" value="$(var steering_lpf_cutoff_hz)"/>
     <param name="error_deriv_lpf_cutoff_hz" value="$(var error_deriv_lpf_cutoff_hz)"/>
+    <param name="stop_speed_ramp" value="$(var stop_speed_ramp)"/>
 
     <!-- I3 subscriptions (5) — from= MUST match node_identity.hpp exactly. -->
     <remap from="/vehicle/status/steering_status" to="/vehicle/status/steering_status"/>
